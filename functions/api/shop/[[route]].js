@@ -1,3 +1,4 @@
+import {balgsWorkbook} from "../../../lib/balgs-xlsx.js";
 // NICEPAY SIR / Youngcart legacy MID + MerchantKey integration, adapted to Cloudflare Pages/D1.
 // No credentials or historical database contents belong in this repository.
 export const PRICES=Object.freeze({"5":22800,"10":30800});
@@ -30,7 +31,7 @@ async function create(r,e){if(!enabled(e,r))return json({error:"checkout_disable
  const tel=str(d.tel,30).replace(/[- ]/g,"");
  if(!validText(d.name,1,40)||!/^01\d{8,9}$/.test(tel)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||(d.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))||String(d.email||"").length>100||d.agree!=="yes")return json({error:"delivery"},400);
  // Do not start payment if the fulfillment migration is absent.
- try{await e.SHOP_DB.prepare("SELECT order_id,provider_sku,state FROM shop_fulfillment LIMIT 0").all();}catch{return json({error:"fulfillment_setup_required"},503);}
+ try{await e.SHOP_DB.prepare("SELECT order_id,provider_sku,state FROM shop_fulfillment LIMIT 0").all();await e.SHOP_DB.prepare("SELECT order_id,exported_at FROM shop_fulfillment_exports LIMIT 0").all();}catch{return json({error:"fulfillment_setup_required"},503);}
  const id="BC"+crypto.randomUUID().replace(/-/g,"").toUpperCase();const now=Date.now();
  await e.SHOP_DB.prepare("INSERT INTO shop_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,email,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,PRICES[sku],ship(e),amount,d.name.trim(),tel,d.zip,d.address.trim(),str(d.detail,100),str(d.email,100),"pending",now,now,await hash(e.SHOP_POLICY)).run();
  const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
@@ -54,7 +55,7 @@ async function callback(r,e){if(!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_
  try{attempted=true;const result=await requestPG(payUrl,await payload());const ra=String(result.Amt??"");
  if(result.ResultCode==="3001"&&result.PayMethod==="CARD"&&result.MID===mid&&result.Moid===id&&result.TID===tid&&amountMatches(ra,row.amount)&&eq(String(result.Signature||"").toLowerCase(),await hash(tid+mid+ra+k))){
  // Persist the verified approval and a single BALGS outbox record atomically.
- // BALGS has no self-service custom channel/API visible; never send shipping PII until official API is configured.
+ // BALGS has no free custom API; fulfillment is by authorized Excel upload, not an external API call.
  const now=Date.now();
  const [saved]=await e.SHOP_DB.batch([
    e.SHOP_DB.prepare("UPDATE shop_orders SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='approving' AND tid=?").bind(now,now,id,tid),
@@ -71,12 +72,22 @@ async function callback(r,e){if(!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_
 }
 async function lookup(r,e){if(!e.SHOP_DB||!sameOrigin(r))return json({error:"unavailable"},403);const d=await parseJSON(r);if(!okOrder(d.order))return json({error:"order"},400);const row=await getOrder(e,d.order);if(!row)return json({error:"order"},404);return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,tracking:row.tracking||null});}
 async function admin(r,e,route){if(!e.SHOP_DB||typeof e.SHOP_ADMIN_TOKEN!=="string"||e.SHOP_ADMIN_TOKEN.length<32||!eq(r.headers.get("Authorization"),"Bearer "+e.SHOP_ADMIN_TOKEN)||!sameOrigin(r))return json({error:"unauthorized"},401);
- if(route==="admin-list"){let data=await e.SHOP_DB.prepare("SELECT o.id,o.sku,o.qty,o.amount,o.unit_price,o.shipping,o.name,o.tel,o.zip,o.address,o.detail,o.email,o.tid,o.status,o.tracking,o.created_at,f.provider_sku,f.state AS fulfillment_state,f.external_ref FROM shop_orders o LEFT JOIN shop_fulfillment f ON f.order_id=o.id WHERE o.status!='pending' ORDER BY o.created_at DESC LIMIT 100").all();return json({orders:data.results||[]});}
+ if(route==="admin-list"){let data=await e.SHOP_DB.prepare("SELECT o.id,o.sku,o.qty,o.amount,o.unit_price,o.shipping,o.name,o.tel,o.zip,o.address,o.detail,o.email,o.tid,o.status,o.tracking,o.created_at,o.paid_at,f.provider_sku,f.state AS fulfillment_state,f.external_ref,x.exported_at FROM shop_orders o LEFT JOIN shop_fulfillment f ON f.order_id=o.id LEFT JOIN shop_fulfillment_exports x ON x.order_id=o.id WHERE o.status!='pending' ORDER BY CASE WHEN f.state='queued' AND o.status='paid' THEN 0 ELSE 1 END, CASE WHEN f.state='queued' AND o.status='paid' THEN o.created_at ELSE -o.created_at END LIMIT 100").all();return json({orders:data.results||[]});}
  const d=await parseJSON(r),row=okOrder(d.id)?await getOrder(e,d.id):null;if(!row)return json({error:"order"},404);
+ if(route==="admin-export-balgs"){
+   // The operator has to reconcile NICEPAY approval/cancellation and existing BALGS orders.
+   if(d.confirmed!==true||row.status!=="paid"||!row.paid_at)return json({error:"invalid export confirmation"},409);
+   const f=await e.SHOP_DB.prepare("SELECT * FROM shop_fulfillment WHERE order_id=?").bind(row.id).first();
+   if(f?.state!=="queued"||f.provider_sku!==BALGS_SKUS[row.sku])return json({error:"not queued"},409);
+   const workbook=balgsWorkbook(row,f.provider_sku);
+   const result=await e.SHOP_DB.prepare("INSERT INTO shop_fulfillment_exports(order_id,exported_at) SELECT f.order_id,? FROM shop_fulfillment f JOIN shop_orders o ON o.id=f.order_id WHERE f.order_id=? AND f.state='queued' AND o.status='paid' AND o.paid_at IS NOT NULL ON CONFLICT(order_id) DO NOTHING").bind(Date.now(),row.id).run();
+   if(result.meta?.changes!==1)return json({error:"already issued or no longer eligible"},409);
+   return new Response(workbook,{headers:{...HDR,"Content-Type":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","Content-Disposition":'attachment; filename="BALGS_'+row.id+'.xlsx"'}});
+ }
  if(route==="admin-confirm-logistics"){
    // A human confirms actual submission in BALGS after checking cancellation and duplicate orders.
-   if(d.confirmed!==true||!validText(d.external_ref,1,100)||!["paid","preparing"].includes(row.status))return json({error:"invalid confirmation"},409);
-   const u=await e.SHOP_DB.prepare("UPDATE shop_fulfillment SET state='manual_confirmed',external_ref=?,confirmed_at=? WHERE order_id=? AND state='queued' AND EXISTS (SELECT 1 FROM shop_orders WHERE id=? AND status IN ('paid','preparing'))").bind(d.external_ref.trim(),Date.now(),row.id,row.id).run();
+   if(d.confirmed!==true||!validText(d.external_ref,1,100)||!row.paid_at||!["paid","preparing"].includes(row.status))return json({error:"invalid confirmation"},409);
+   const u=await e.SHOP_DB.prepare("UPDATE shop_fulfillment SET state='manual_confirmed',external_ref=?,confirmed_at=? WHERE order_id=? AND state='queued' AND EXISTS (SELECT 1 FROM shop_orders WHERE id=? AND status IN ('paid','preparing') AND paid_at IS NOT NULL) AND NOT EXISTS (SELECT 1 FROM shop_fulfillment WHERE external_ref=?)").bind(d.external_ref.trim(),Date.now(),row.id,row.id,d.external_ref.trim()).run();
    return json({ok:u.meta?.changes===1},u.meta?.changes===1?200:409);
  }
  const f=await e.SHOP_DB.prepare("SELECT state FROM shop_fulfillment WHERE order_id=?").bind(row.id).first();
@@ -92,7 +103,7 @@ export async function onRequest({request:r,env:e}){try{
  if(r.method==="POST"&&route==="create")return await create(r,e);
  if(r.method==="POST"&&route==="return")return await callback(r,e);
  if(r.method==="POST"&&route==="status")return await lookup(r,e);
- if(r.method==="POST"&&["admin-list","admin-update","admin-confirm-logistics"].includes(route))return await admin(r,e,route);
+ if(r.method==="POST"&&["admin-list","admin-update","admin-confirm-logistics","admin-export-balgs"].includes(route))return await admin(r,e,route);
  return json({error:"not found"},404);
  }catch{return json({error:"request failed"},400);}}
 

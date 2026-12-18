@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {readFileSync} from "node:fs";
+import {readFileSync,writeFileSync} from "node:fs";
 import {onRequest,price,safePGUrl,hash} from "../functions/api/shop/[[route]].js";
 const db=new DatabaseSync(":memory:");db.exec(readFileSync(new URL("../shop-schema.sql",import.meta.url),"utf8"));
 const D1={async batch(stmts){db.exec("BEGIN");try{const output=[];for(const stmt of stmts)output.push(await stmt.run());db.exec("COMMIT");return output;}catch(e){db.exec("ROLLBACK");throw e;}},prepare(sql){const q=(...args)=>({first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {...q(),bind:q};}};
@@ -14,7 +14,7 @@ assert.equal((await (await request("config")).json()).shipping,0);
 assert.equal((await (await request("config",undefined,{}, {...env,SHOP_SHIPPING_WON:"5000"})).json()).shipping,0);
 assert.equal(price("10",1,0),30800);
 assert.equal((await request("create",{sku:"5",qty:1}, {}, {...env,SHOP_ENABLED:"false"})).status,503);
-const order={sku:"5",qty:1,name:"테스트",tel:"01012345678",zip:"12345",address:"테스트 배송지 10",detail:"",email:"",agree:"yes",amount:1};
+const order={sku:"5",qty:1,name:"테스트",tel:"01012345678",zip:"01234",address:"테스트 배송지 10 & <동>",detail:"",email:"",agree:"yes",amount:1};
 const create=async(sku="5",qty=1)=>{const r=await request("create",{...order,sku,qty});assert.equal(r.status,200);const j=await r.json();assert.equal(j.fields.Amt,String(price(sku,qty,0)));assert.equal(j.fields.MID,mid);assert(!JSON.stringify(j).includes(key));return j.fields.Moid;};
 async function auth(id,tid,amount="22800"){const token="mockAuth"+tid;return new URLSearchParams({AuthResultCode:"0000",MID:mid,Moid:id,PayMethod:"CARD",AuthToken:token,TxTid:tid,Amt:amount,Signature:await hash(token+mid+amount+key),NextAppURL:"https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp",NetCancelURL:"https://dc1-api.nicepay.co.kr/webapi/cancel_process.jsp"}).toString();}
 const id=await create(),tid="mock-transaction-1";let requests=0,mode="success",mockId=id,mockAmt="22800";
@@ -32,6 +32,16 @@ let st=await (await request("status",{order:id})).json();assert.equal(st.status,
 assert.equal((await request("admin-list",{})).status,401);
 assert.equal((await request("admin-list",{},{Authorization:"Bearer "+admin})).status,200);
 const headers={Authorization:"Bearer "+admin};
+assert.equal((await request("admin-export-balgs",{id,confirmed:true})).status,401);
+assert.equal((await request("admin-export-balgs",{id,confirmed:false},headers)).status,409);
+const exported=await request("admin-export-balgs",{id,confirmed:true},headers);
+assert.equal(exported.status,200);
+assert.equal(exported.headers.get("Content-Type"),"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+assert.equal(exported.headers.get("Content-Disposition"),'attachment; filename="BALGS_'+id+'.xlsx"');
+const bytes=new Uint8Array(await exported.arrayBuffer());assert.deepEqual([...bytes.subarray(0,4)],[80,75,3,4]);
+if(process.env.FIXTURE_DIR)writeFileSync(process.env.FIXTURE_DIR+"/balgs-test-5m.xlsx",bytes);
+assert.equal((await request("admin-export-balgs",{id,confirmed:true},headers)).status,409);
+const listed=await(await request("admin-list",{},headers)).json();assert(listed.orders.find(x=>x.id===id).exported_at);assert.equal(listed.orders.find(x=>x.id===id).fulfillment_state,"queued");
 assert.equal((await request("admin-update",{id,status:"shipped",tracking:"test tracking"},headers)).status,409);
 assert.equal((await request("admin-confirm-logistics",{id,confirmed:true,external_ref:"TEST-BA-1"})).status,401);
 assert.equal((await request("admin-confirm-logistics",{id,confirmed:false,external_ref:"TEST-BA-1"},headers)).status,409);
@@ -39,11 +49,18 @@ assert.equal((await request("admin-confirm-logistics",{id,confirmed:true,externa
 assert.equal((await request("admin-confirm-logistics",{id,confirmed:true,external_ref:"TEST-BA-1"},headers)).status,409);
 assert.equal((await request("admin-update",{id,status:"shipped",tracking:"test tracking"},headers)).status,200);
 assert.equal((await(await request("status",{order:id})).json()).status,"shipped");
-const second=await create("10",2);mockId=second;mockAmt="61600";
+const second=await create("10",2);assert.equal((await request("admin-export-balgs",{id:second,confirmed:true},headers)).status,409);mockId=second;mockAmt="61600";
 assert.equal((await cb(await auth(second,"mock-transaction-2","61600"))).status,303);
 assert.equal(db.prepare("SELECT provider_sku FROM shop_fulfillment WHERE order_id=?").get(second).provider_sku,"BC10M01");
+const secondExport=await request("admin-export-balgs",{id:second,confirmed:true},headers);
+assert.equal(secondExport.status,200);
+const secondBytes=new Uint8Array(await secondExport.arrayBuffer());
+if(process.env.FIXTURE_DIR)writeFileSync(process.env.FIXTURE_DIR+"/balgs-test-10m.xlsx",secondBytes);
+assert.equal((await request("admin-confirm-logistics",{id:second,confirmed:true,external_ref:"TEST-BA-1"},headers)).status,409);
 const third=await create();mode="failure";mockId=third;mockAmt="22800";assert.equal((await cb(await auth(third,"mock-transaction-3"))).status,303);assert.equal((await(await request("status",{order:third})).json()).status,"cancelled");
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_fulfillment WHERE order_id=?").get(third).n,0);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_fulfillment").get().n,2);
-console.log("PASS: BALGS 5M/10M SKU, atomic outbox, duplicate protection, manual confirmation gates, pricing, disabled gate, server pricing, signed approval, amount mismatch, duplicate callback, private order data, admin access, shipping update, network cancellation");
+assert.equal((await request("admin-export-balgs",{id:third,confirmed:true},headers)).status,409);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_fulfillment_exports").get().n,2);
+console.log("PASS: BALGS one-time Excel export, paid-only, duplicate external ref, 5M/10M SKU, atomic outbox, duplicate protection, manual confirmation gates, pricing, disabled gate, server pricing, signed approval, amount mismatch, duplicate callback, private order data, admin access, shipping update, network cancellation");
 

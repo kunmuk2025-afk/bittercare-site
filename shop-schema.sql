@@ -18,3 +18,12 @@ CREATE TABLE IF NOT EXISTS shop_fulfillment (
  external_ref TEXT
 );
 CREATE INDEX IF NOT EXISTS shop_fulfillment_state_date ON shop_fulfillment(state,queued_at);
+
+-- Issuing a workbook is a reservation, NOT evidence that BALGS accepted it.
+-- One issued file per order; reconcile uncertain downloads/uploads before manual recovery.
+CREATE TABLE IF NOT EXISTS shop_fulfillment_exports (
+ order_id TEXT PRIMARY KEY REFERENCES shop_fulfillment(order_id),
+ exported_at INTEGER NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS shop_fulfillment_external_ref_unique
+ ON shop_fulfillment(external_ref) WHERE external_ref IS NOT NULL;
