@@ -6,3 +6,15 @@ status TEXT NOT NULL CHECK(status IN ('pending','approving','paid','review','can
 tid TEXT UNIQUE, tracking TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, paid_at INTEGER, policy_revision TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS shop_orders_status_date ON shop_orders(status,created_at DESC);
+
+-- Durable fulfillment outbox; no external request or duplicate recipient data.
+CREATE TABLE IF NOT EXISTS shop_fulfillment (
+ order_id TEXT PRIMARY KEY REFERENCES shop_orders(id),
+ provider TEXT NOT NULL CHECK(provider='balgs'),
+ provider_sku TEXT NOT NULL CHECK(provider_sku IN ('BC5M01','BC10M01')),
+ state TEXT NOT NULL CHECK(state IN ('queued','manual_confirmed')),
+ queued_at INTEGER NOT NULL,
+ confirmed_at INTEGER,
+ external_ref TEXT
+);
+CREATE INDEX IF NOT EXISTS shop_fulfillment_state_date ON shop_fulfillment(state,queued_at);

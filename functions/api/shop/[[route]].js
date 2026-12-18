@@ -1,6 +1,8 @@
 // NICEPAY SIR / Youngcart legacy MID + MerchantKey integration, adapted to Cloudflare Pages/D1.
 // No credentials or historical database contents belong in this repository.
 export const PRICES=Object.freeze({"5":22800,"10":30800});
+// Confirmed against BALGS consignment stock in the merchant dashboard.
+export const BALGS_SKUS=Object.freeze({"5":"BC5M01","10":"BC10M01"});
 const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
 const okOrder=x=>typeof x==="string"&&/^BC[A-F0-9]{32}$/.test(x);
@@ -27,6 +29,8 @@ async function create(r,e){if(!enabled(e,r))return json({error:"checkout_disable
  try{amount=price(sku,qty,ship(e));}catch{return json({error:"cart"},400);}
  const tel=str(d.tel,30).replace(/[- ]/g,"");
  if(!validText(d.name,1,40)||!/^01\d{8,9}$/.test(tel)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||(d.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))||String(d.email||"").length>100||d.agree!=="yes")return json({error:"delivery"},400);
+ // Do not start payment if the fulfillment migration is absent.
+ try{await e.SHOP_DB.prepare("SELECT order_id,provider_sku,state FROM shop_fulfillment LIMIT 0").all();}catch{return json({error:"fulfillment_setup_required"},503);}
  const id="BC"+crypto.randomUUID().replace(/-/g,"").toUpperCase();const now=Date.now();
  await e.SHOP_DB.prepare("INSERT INTO shop_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,email,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,PRICES[sku],ship(e),amount,d.name.trim(),tel,d.zip,d.address.trim(),str(d.detail,100),str(d.email,100),"pending",now,now,await hash(e.SHOP_POLICY)).run();
  const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
@@ -49,19 +53,34 @@ async function callback(r,e){if(!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_
  let attempted=false;
  try{attempted=true;const result=await requestPG(payUrl,await payload());const ra=String(result.Amt??"");
  if(result.ResultCode==="3001"&&result.PayMethod==="CARD"&&result.MID===mid&&result.Moid===id&&result.TID===tid&&amountMatches(ra,row.amount)&&eq(String(result.Signature||"").toLowerCase(),await hash(tid+mid+ra+k))){
- const saved=await e.SHOP_DB.prepare("UPDATE shop_orders SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='approving' AND tid=?").bind(Date.now(),Date.now(),id,tid).run();if(saved.meta?.changes!==1)throw Error("persist");return redirect(r,id);
+ // Persist the verified approval and a single BALGS outbox record atomically.
+ // BALGS has no self-service custom channel/API visible; never send shipping PII until official API is configured.
+ const now=Date.now();
+ const [saved]=await e.SHOP_DB.batch([
+   e.SHOP_DB.prepare("UPDATE shop_orders SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='approving' AND tid=?").bind(now,now,id,tid),
+   e.SHOP_DB.prepare("INSERT INTO shop_fulfillment(order_id,provider,provider_sku,state,queued_at) SELECT id,'balgs',?,'queued',? FROM shop_orders WHERE id=? AND status='paid' AND tid=? ON CONFLICT(order_id) DO NOTHING").bind(BALGS_SKUS[row.sku],now,id,tid)
+ ]);
+ if(saved.meta?.changes!==1)throw Error("persist");return redirect(r,id);
  }
  // Non-success or inconsistent response: reconcile via NICEPAY network cancellation; no blind retry.
  throw Error("unverified response");
- }catch{let current;try{current=await getOrder(e,id);}catch{return redirect(r,id);}if(current?.status==="paid")return redirect(r,id);
+ }catch{let current;try{current=await getOrder(e,id);}catch{return redirect(r,id);}if(["paid","preparing","shipped"].includes(current?.status))return redirect(r,id);
  let state="review";
  if(attempted){try{const cr=await requestPG(cancelUrl,await payload(true)),ca=String(cr.CancelAmt??"");if(cr.ResultCode==="2001"&&cr.MID===mid&&cr.TID===tid&&amountMatches(ca,row.amount)&&eq(String(cr.Signature||"").toLowerCase(),await hash(tid+mid+ca+k)))state="cancelled";}catch{/* admin reconciliation required */}}
  try{await e.SHOP_DB.prepare("UPDATE shop_orders SET status=?,updated_at=? WHERE id=? AND status='approving'").bind(state,Date.now(),id).run();}catch{/* unresolved state remains approving */}return redirect(r,id);}
 }
 async function lookup(r,e){if(!e.SHOP_DB||!sameOrigin(r))return json({error:"unavailable"},403);const d=await parseJSON(r);if(!okOrder(d.order))return json({error:"order"},400);const row=await getOrder(e,d.order);if(!row)return json({error:"order"},404);return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,tracking:row.tracking||null});}
 async function admin(r,e,route){if(!e.SHOP_DB||typeof e.SHOP_ADMIN_TOKEN!=="string"||e.SHOP_ADMIN_TOKEN.length<32||!eq(r.headers.get("Authorization"),"Bearer "+e.SHOP_ADMIN_TOKEN)||!sameOrigin(r))return json({error:"unauthorized"},401);
- if(route==="admin-list"){let data=await e.SHOP_DB.prepare("SELECT id,sku,qty,amount,name,tel,zip,address,detail,email,tid,status,tracking,created_at FROM shop_orders WHERE status!='pending' ORDER BY created_at DESC LIMIT 100").all();return json({orders:data.results||[]});}
+ if(route==="admin-list"){let data=await e.SHOP_DB.prepare("SELECT o.id,o.sku,o.qty,o.amount,o.unit_price,o.shipping,o.name,o.tel,o.zip,o.address,o.detail,o.email,o.tid,o.status,o.tracking,o.created_at,f.provider_sku,f.state AS fulfillment_state,f.external_ref FROM shop_orders o LEFT JOIN shop_fulfillment f ON f.order_id=o.id WHERE o.status!='pending' ORDER BY o.created_at DESC LIMIT 100").all();return json({orders:data.results||[]});}
  const d=await parseJSON(r),row=okOrder(d.id)?await getOrder(e,d.id):null;if(!row)return json({error:"order"},404);
+ if(route==="admin-confirm-logistics"){
+   // A human confirms actual submission in BALGS after checking cancellation and duplicate orders.
+   if(d.confirmed!==true||!validText(d.external_ref,1,100)||!["paid","preparing"].includes(row.status))return json({error:"invalid confirmation"},409);
+   const u=await e.SHOP_DB.prepare("UPDATE shop_fulfillment SET state='manual_confirmed',external_ref=?,confirmed_at=? WHERE order_id=? AND state='queued' AND EXISTS (SELECT 1 FROM shop_orders WHERE id=? AND status IN ('paid','preparing'))").bind(d.external_ref.trim(),Date.now(),row.id,row.id).run();
+   return json({ok:u.meta?.changes===1},u.meta?.changes===1?200:409);
+ }
+ const f=await e.SHOP_DB.prepare("SELECT state FROM shop_fulfillment WHERE order_id=?").bind(row.id).first();
+ if(f?.state!=="manual_confirmed")return json({error:"fulfillment_unconfirmed"},409);
  const allowed={paid:["preparing","shipped"],preparing:["shipped"],shipped:[]};if(!allowed[row.status]?.includes(d.status))return json({error:"unallowed transition"},409);
  const tracking=d.status==="shipped"?str(d.tracking,100):"";if(d.status==="shipped"&&!tracking)return json({error:"tracking required"},400);
  const u=await e.SHOP_DB.prepare("UPDATE shop_orders SET status=?,tracking=?,updated_at=? WHERE id=? AND status=?").bind(d.status,tracking,Date.now(),d.id,row.status).run();return json({ok:u.meta?.changes===1});
@@ -73,6 +92,7 @@ export async function onRequest({request:r,env:e}){try{
  if(r.method==="POST"&&route==="create")return await create(r,e);
  if(r.method==="POST"&&route==="return")return await callback(r,e);
  if(r.method==="POST"&&route==="status")return await lookup(r,e);
- if(r.method==="POST"&&["admin-list","admin-update"].includes(route))return await admin(r,e,route);
+ if(r.method==="POST"&&["admin-list","admin-update","admin-confirm-logistics"].includes(route))return await admin(r,e,route);
  return json({error:"not found"},404);
  }catch{return json({error:"request failed"},400);}}
+
