@@ -1,3 +1,6 @@
+import adminPage from "./lib/admin-page.js";
+import {verifyAccess} from "./lib/access-auth.js";
+import {onRequest as shopRequest} from "./lib/shop-api.js";
 // BitterCare V15 — Cloudflare Pages advanced mode, no third-party dependencies.
 const encoder=new TextEncoder();
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -31,17 +34,27 @@ async function authenticated(request,env){
  const token=(request.headers.get('Cookie')||'').match(/(?:^|;\s*)__Host-bcadmin=([a-f0-9]{64})(?:;|$)/)?.[1];
  if(!token||!env.ADMIN_PASSWORD_HASH)return null;
  const row=await env.VISITOR_DB.prepare('SELECT expires,credential_hash FROM admin_sessions WHERE token_hash=?').bind(await hash(token)).first();
- return row&&row.expires>Math.floor(Date.now()/1000)&&equal(row.credential_hash,await hash(env.ADMIN_PASSWORD_HASH+':'+env.ADMIN_USER))?token:null;
+ return row&&row.expires>Math.floor(Date.now()/1000)&&equal(row.credential_hash,await hash(env.ADMIN_PASSWORD_HASH+':'+env.ADMIN_USER+':v22-access'))?token:null;
 }
-function cookie(token,age=28800){return `__Host-bcadmin=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`}
+function cookie(token,age=3600){return `__Host-bcadmin=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${age}`}
 function field(body,key,min,max){const v=body[key];if(typeof v!=='string'||v.trim().length<min||v.length>max)throw {status:400};return v.trim()}
-export default {async fetch(request,env){
+export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
+ const privatePath=typeof env.ADMIN_PATH==='string'&&/^\/[a-zA-Z0-9]{16,40}$/.test(env.ADMIN_PATH)?env.ADMIN_PATH:null;
+ const noPage=()=>new Response('Not found',{status:404,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
+ if(/^\/(?:lib|functions|tests)(?:[./]|$)/i.test(path)||/^\/(?:_worker\.js|shop-schema\.sql|admin-schema\.sql)$/i.test(path))return noPage();
+ if(/^\/(?:admin|shop-admin)(?:[./]|$)/i.test(path)||/^\/api\/shop\/admin-/i.test(path))return noPage();
+ if(privatePath&&path===privatePath){
+  if(request.method!=='GET'||!await verifyAccess(request,env))return noPage();
+  return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+ }
+ if(path.startsWith('/api/shop/'))return shopRequest({request,env,context:ctx});
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
  try{
   if(!['GET','POST','PATCH','DELETE'].includes(request.method))return json({error:'Method not allowed'},405);
   if(request.method!=='GET'&&request.headers.get('Origin')!==url.origin)return json({error:'Forbidden'},403);
   if(!env.VISITOR_DB)return json({error:'Service not configured'},503);
+  if(path.startsWith('/api/admin/')&&!await verifyAccess(request,env))return json({error:'인증이 필요합니다.'},403);
   const db=env.VISITOR_DB,now=Math.floor(Date.now()/1000),today=dayAt(Date.now());
   if(path==='/api/visitors'&&request.method==='POST'){
    await limit(db,request,'visit',120,60);
@@ -72,11 +85,12 @@ export default {async fetch(request,env){
    const passwordOK=equal(actual,expected),userOK=equal(username,env.ADMIN_USER);
    if(!passwordOK||!userOK)return json({error:'아이디 또는 비밀번호를 확인해 주세요.'},401);
    await cleanup(db);const token=random();
-   await db.prepare('INSERT INTO admin_sessions(token_hash,expires,credential_hash) VALUES (?,?,?)').bind(await hash(token),now+28800,await hash(env.ADMIN_PASSWORD_HASH+':'+env.ADMIN_USER)).run();
+   await db.prepare('INSERT INTO admin_sessions(token_hash,expires,credential_hash) VALUES (?,?,?)').bind(await hash(token),now+3600,await hash(env.ADMIN_PASSWORD_HASH+':'+env.ADMIN_USER+':v22-access')).run();
    return json({ok:true},200,{'Set-Cookie':cookie(token)});
   }
   if(path.startsWith('/api/admin/')){
    const token=await authenticated(request,env);if(!token)return json({error:'로그인이 필요합니다.'},401);
+   if(path.startsWith('/api/admin/shop/'))return shopRequest({request,env,context:ctx,adminAuthenticated:true});
    if(path==='/api/admin/logout'&&request.method==='POST'){
     await db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(await hash(token)).run();return json({ok:true},200,{'Set-Cookie':cookie('',0)});
    }
@@ -113,4 +127,5 @@ export default {async fetch(request,env){
   return json({error:'Not found'},404);
  }catch(e){return json({error:e.status===429?'요청이 많습니다. 잠시 후 다시 시도해 주세요.':e.status?'Invalid request':'서비스 설정 또는 연결을 확인해 주세요.'},e.status||503)}
 }};
+
 

@@ -27,3 +27,12 @@ CREATE TABLE IF NOT EXISTS shop_fulfillment_exports (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS shop_fulfillment_external_ref_unique
  ON shop_fulfillment(external_ref) WHERE external_ref IS NOT NULL;
+
+
+-- Verified approvals only. No customer personal information in delivery emails.
+CREATE TABLE IF NOT EXISTS shop_order_alerts (
+ order_id TEXT PRIMARY KEY REFERENCES shop_orders(id),
+ state TEXT NOT NULL CHECK(state IN ('pending','sending','sent','review')),
+ created_at INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL
+);

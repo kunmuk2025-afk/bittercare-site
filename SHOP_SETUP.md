@@ -53,3 +53,11 @@
 ## 로컬 검증
 Node.js 24 이상에서 `node tests/shop-payment.test.mjs` 실행. SQLite 메모리 DB와 가짜 NICEPAY 응답을 사용하며 실제 결제 요청은 발송하지 않는다.
 
+
+
+## V22 통합 관리자 보안 변경 (위의 이전 토큰 방식 및 관리자 주소를 대체)
+- Pages advanced mode의 _worker.js에서 모든 API를 처리하며 /api/shop/admin-* 및 기존 관리자 HTML 접근은 404. 운영 관리자 주소는 ADMIN_PATH 환경 변수로 설정하는 16자리 이상 영숫자 경로이며 소스에 기록하지 않는다.
+- ADMIN_ORIGIN은 운영 관리자 정확한 HTTPS origin, ADMIN_EMAIL은 bittercare@naver.com, ACCESS_ISSUER는 Cloudflare Access 팀 HTTPS origin, ACCESS_AUD는 신규 관리자 Access 앱 AUD. Access 앱에는 그 관리자 경로와 /api/admin/*을 포함하며 OTP 단독 로그인 방법, 정확한 이메일 허용, 세션 1시간. 서버에서도 서명/발급자/AUD/이메일/만료/호스트를 검증한다. 이후 기존 ADMIN_USER 및 ADMIN_PASSWORD_HASH 비밀번호 인증과 1시간 HttpOnly 세션이 추가로 요구된다. 기존 세션 무효화. SHOP_ADMIN_TOKEN은 사용하지 않는다.
+- Fail closed, 운영/미리보기 분리, 이전 배포 URL 및 pages.dev 보호, 새 관리자 접근 검증 후에만 운영 전환. 기존 경로에 대한 Access 차단은 이전 배포에도 적용해야 한다. 공개 홈페이지 및 문의/방문 기능은 유지.
+- Cloudflare Email Sending의 verified destination으로 bittercare@naver.com 등록 및 메일 수신 확인. notifications@bittercare.com 발신 도메인 설정 후 전용 Email Sending Write 권한의 API 토큰만 Secret EMAIL_API_TOKEN으로 저장, EMAIL_ACCOUNT_ID 및 EMAIL_FROM 설정. 무료 플랜에서 검증된 주소에 한해 발송. 승인 저장·물류 대기·알림 대기 기록은 한 DB batch로 저장하며 알림은 주문번호/상품/수량/가격만 발송, 고객 주소 전화번호 등은 포함하지 않는다. 실패·모호한 경우 자동 재전송하지 않고 관리자 대사 대상으로 표시. 실제 이메일 수신 및 승인 결제 확인 전 SHOP_ENABLED=false 유지.
+- 테스트: node tests/admin-access.test.mjs 및 node tests/shop-payment.test.mjs.
