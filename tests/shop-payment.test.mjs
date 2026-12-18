@@ -5,11 +5,14 @@ import {onRequest,price,safePGUrl,hash} from "../functions/api/shop/[[route]].js
 const db=new DatabaseSync(":memory:");db.exec(readFileSync(new URL("../shop-schema.sql",import.meta.url),"utf8"));
 const D1={prepare(sql){const q=(...args)=>({first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {...q(),bind:q};}};
 const origin="https://www.bittercare.com",mid="SRTEST0001",key="mock-key-only-not-a-live-credential-1234567890",admin="mock-admin-only-not-a-live-credential-1234567890";
-const env={SHOP_DB:D1,SHOP_ENABLED:"true",SHOP_ORIGIN:origin,NICEPAY_MID:mid,NICEPAY_MERCHANT_KEY:key,SHOP_ADMIN_TOKEN:admin,SHOP_SHIPPING_WON:"0",SHOP_POLICY:"MOCK TEST ONLY ".repeat(10),SHOP_POLICY_REVIEWED:"true"};
+const env={SHOP_DB:D1,SHOP_ENABLED:"true",SHOP_ORIGIN:origin,NICEPAY_MID:mid,NICEPAY_MERCHANT_KEY:key,SHOP_ADMIN_TOKEN:admin,SHOP_POLICY:"MOCK TEST ONLY ".repeat(10),SHOP_POLICY_REVIEWED:"true"};
 async function request(path,data,extra={},e=env){return onRequest({request:new Request(origin+"/api/shop/"+path,{method:data===undefined?"GET":"POST",headers:data===undefined?{}:{Origin:origin,"Content-Type":"application/json",...extra},body:data===undefined?undefined:typeof data==="string"?data:JSON.stringify(data)}),env:e});}
 assert.equal(price("5",1,0),22800);assert.equal(price("10",2,0),61600);assert.throws(()=>price("5",0,0));assert.throws(()=>price("fake",1,0));assert.equal(safePGUrl("https://evil.example/webapi/pay_process.jsp","pay"),null);assert.equal(safePGUrl("https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp?redirect=bad","pay"),null);
 assert.equal((await (await request("config",undefined,{},{})).json()).enabled,false);
 assert.equal((await (await request("config")).json()).enabled,true);
+assert.equal((await (await request("config")).json()).shipping,0);
+assert.equal((await (await request("config",undefined,{}, {...env,SHOP_SHIPPING_WON:"5000"})).json()).shipping,0);
+assert.equal(price("10",1,0),30800);
 assert.equal((await request("create",{sku:"5",qty:1}, {}, {...env,SHOP_ENABLED:"false"})).status,503);
 const order={sku:"5",qty:1,name:"테스트",tel:"01012345678",zip:"12345",address:"테스트 배송지 10",detail:"",email:"",agree:"yes",amount:1};
 const create=async()=>{const r=await request("create",order);assert.equal(r.status,200);const j=await r.json();assert.equal(j.fields.Amt,"22800");assert.equal(j.fields.MID,mid);assert(!JSON.stringify(j).includes(key));return j.fields.Moid;};

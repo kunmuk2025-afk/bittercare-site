@@ -5,10 +5,11 @@ const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referr
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
 const okOrder=x=>typeof x==="string"&&/^BC[A-F0-9]{32}$/.test(x);
 const str=(x,max)=>typeof x==="string"?x.trim().slice(0,max):"";
-const ship=e=>/^\d{1,6}$/.test(e.SHOP_SHIPPING_WON||"")?Number(e.SHOP_SHIPPING_WON):null;
+// User-confirmed free shipping for all domestic direct-store orders.
+const ship=()=>0;
 const validPolicy=e=>typeof e.SHOP_POLICY==="string"&&e.SHOP_POLICY.trim().length>=80&&e.SHOP_POLICY_REVIEWED==="true";
 const origin=e=>typeof e.SHOP_ORIGIN==="string"?e.SHOP_ORIGIN.replace(/\/$/,""):"";
-export function enabled(e,r){return e.SHOP_ENABLED==="true"&&e.SHOP_DB&&/^SR[A-Za-z0-9]{8}$/.test(e.NICEPAY_MID||"")&&typeof e.NICEPAY_MERCHANT_KEY==="string"&&e.NICEPAY_MERCHANT_KEY.length>=32&&ship(e)!==null&&validPolicy(e)&&origin(e)===new URL(r.url).origin&&/^https:\/\//.test(origin(e))&&typeof e.SHOP_ADMIN_TOKEN==="string"&&e.SHOP_ADMIN_TOKEN.length>=32?true:false;}
+export function enabled(e,r){return e.SHOP_ENABLED==="true"&&e.SHOP_DB&&/^SR[A-Za-z0-9]{8}$/.test(e.NICEPAY_MID||"")&&typeof e.NICEPAY_MERCHANT_KEY==="string"&&e.NICEPAY_MERCHANT_KEY.length>=32&&validPolicy(e)&&origin(e)===new URL(r.url).origin&&/^https:\/\//.test(origin(e))&&typeof e.SHOP_ADMIN_TOKEN==="string"&&e.SHOP_ADMIN_TOKEN.length>=32?true:false;}
 export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
 function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
 function edi(){return new Date(Date.now()+9*3600000).toISOString().slice(0,19).replace(/\D/g,"");}

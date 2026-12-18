@@ -1,13 +1,13 @@
 (()=>{"use strict";
 const $=s=>document.querySelector(s), form=$("#checkout"), delivery=$("#delivery"), btn=$("#pay"), stat=$("#shop-status"), error=$("#pay-error"), pg=$("#pg-form");
-const prices={"5":22800,"10":30800};let config={enabled:false,shipping:null},busy=false;
+const prices={"5":22800,"10":30800};let config={enabled:false,shipping:0},busy=false;
 const won=n=>n.toLocaleString("ko-KR")+"원";
 const selected=()=>new FormData(form).get("sku")||"5";
-function render(){const sub=prices[selected()]*Number($("#qty").value);$("#subtotal").textContent=won(sub);$("#shipping").textContent=config.shipping===null?"확정 전":won(config.shipping);$("#total").textContent=won(sub+(config.shipping||0));}
+function render(){const sub=prices[selected()]*Number($("#qty").value);$("#subtotal").textContent=won(sub);$("#shipping").textContent=config.shipping===0?"무료배송 (0원)":won(config.shipping);$("#total").textContent=won(sub+(config.shipping||0));}
 const params=new URLSearchParams(location.search);if(prices[params.get("size")])form.querySelector('input[value="'+params.get("size")+'"]').checked=true;
 form.addEventListener("change",render);render();
 async function readJSON(r){if(!r.ok)throw new Error("서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");return r.json();}
-async function init(){try{const c=await readJSON(await fetch("/api/shop/config",{cache:"no-store"}));if(c.prices?.["5"]!==prices["5"]||c.prices?.["10"]!==prices["10"])throw Error("price mismatch");config=c;render();if(c.enabled){stat.textContent="나이스페이 신용·체크카드 결제";delivery.hidden=false;delivery.disabled=false;$("#seller").hidden=false;btn.disabled=false;btn.textContent="NICEPAY 카드 결제하기";}else stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다."; }catch{stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다.";}}
+async function init(){try{const c=await readJSON(await fetch("/api/shop/config",{cache:"no-store"}));if(c.prices?.["5"]!==prices["5"]||c.prices?.["10"]!==prices["10"]||c.shipping!==0)throw Error("price mismatch");config=c;render();if(c.enabled){stat.textContent="나이스페이 신용·체크카드 결제";delivery.hidden=false;delivery.disabled=false;$("#seller").hidden=false;btn.disabled=false;btn.textContent="NICEPAY 카드 결제하기";}else stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다."; }catch{stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다.";}}
 let sdkPromise;
 function loadSDK(){if(typeof window.goPay==="function")return Promise.resolve();return sdkPromise||(sdkPromise=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://web.nicepay.co.kr/v3/webstd/js/nicepay-3.0.js";s.onload=()=>typeof window.goPay==="function"?resolve():reject(Error("PG SDK"));s.onerror=()=>reject(Error("PG SDK"));document.head.append(s);}));}
 window.nicepaySubmit=()=>HTMLFormElement.prototype.submit.call(pg);
