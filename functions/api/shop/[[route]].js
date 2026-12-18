@@ -1,0 +1,77 @@
+// NICEPAY SIR / Youngcart legacy MID + MerchantKey integration, adapted to Cloudflare Pages/D1.
+// No credentials or historical database contents belong in this repository.
+export const PRICES=Object.freeze({"5":22800,"10":30800});
+const HDR={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"no-referrer"};
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{...HDR,"Content-Type":"application/json; charset=utf-8"}});
+const okOrder=x=>typeof x==="string"&&/^BC[A-F0-9]{32}$/.test(x);
+const str=(x,max)=>typeof x==="string"?x.trim().slice(0,max):"";
+const ship=e=>/^\d{1,6}$/.test(e.SHOP_SHIPPING_WON||"")?Number(e.SHOP_SHIPPING_WON):null;
+const validPolicy=e=>typeof e.SHOP_POLICY==="string"&&e.SHOP_POLICY.trim().length>=80&&e.SHOP_POLICY_REVIEWED==="true";
+const origin=e=>typeof e.SHOP_ORIGIN==="string"?e.SHOP_ORIGIN.replace(/\/$/,""):"";
+export function enabled(e,r){return e.SHOP_ENABLED==="true"&&e.SHOP_DB&&/^SR[A-Za-z0-9]{8}$/.test(e.NICEPAY_MID||"")&&typeof e.NICEPAY_MERCHANT_KEY==="string"&&e.NICEPAY_MERCHANT_KEY.length>=32&&ship(e)!==null&&validPolicy(e)&&origin(e)===new URL(r.url).origin&&/^https:\/\//.test(origin(e))&&typeof e.SHOP_ADMIN_TOKEN==="string"&&e.SHOP_ADMIN_TOKEN.length>=32?true:false;}
+export async function hash(s){return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s))),n=>n.toString(16).padStart(2,"0")).join("");}
+function eq(a,b){if(typeof a!=="string"||typeof b!=="string"||a.length!==b.length)return false;let v=0;for(let i=0;i<a.length;i++)v|=a.charCodeAt(i)^b.charCodeAt(i);return v===0;}
+function edi(){return new Date(Date.now()+9*3600000).toISOString().slice(0,19).replace(/\D/g,"");}
+export function price(sku,qty,shipping){if(!Object.hasOwn(PRICES,sku)||!Number.isInteger(qty)||qty<1||qty>5||!Number.isSafeInteger(shipping)||shipping<0)throw Error("invalid cart");return PRICES[sku]*qty+shipping;}
+export function safePGUrl(url,kind){const allowed=new Set(["dc1-api.nicepay.co.kr","dc2-api.nicepay.co.kr","webapi.nicepay.co.kr","pg-api.nicepay.co.kr"]);try{const u=new URL(url);const path=kind==="pay"?"/webapi/pay_process.jsp":"/webapi/cancel_process.jsp";return u.protocol==="https:"&&allowed.has(u.hostname)&&!u.username&&!u.password&&!u.port&&!u.search&&!u.hash&&u.pathname===path?u.href:null;}catch{return null;}}
+function amountMatches(x,n){return typeof x==="string"&&/^\d{1,12}$/.test(x)&&Number(x)===n;}
+async function requestPG(url,params){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(params),redirect:"error",signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error("pg failure");return JSON.parse(await r.text());}
+async function parseJSON(r){if(!r.headers.get("Content-Type")?.includes("application/json"))throw Error("type");const raw=await r.text();if(raw.length>10000)throw Error("size");return JSON.parse(raw);}
+function sameOrigin(r){return r.headers.get("Origin")===new URL(r.url).origin;}
+const getOrder=(e,id)=>e.SHOP_DB.prepare("SELECT * FROM shop_orders WHERE id=?").bind(id).first();
+const redirect=(r,id)=>new Response(null,{status:303,headers:{...HDR,Location:new URL("/shop?order="+encodeURIComponent(okOrder(id)?id:"invalid"),r.url).href}});
+function validText(x,min,max){return typeof x==="string"&&x.trim().length>=min&&x.trim().length<=max&&!/[\u0000-\u001f\u007f]/.test(x);}
+async function create(r,e){if(!enabled(e,r))return json({error:"checkout_disabled"},503);if(!sameOrigin(r))return json({error:"origin"},403);
+ const d=await parseJSON(r),sku=d.sku,qty=d.qty;let amount;
+ try{amount=price(sku,qty,ship(e));}catch{return json({error:"cart"},400);}
+ const tel=str(d.tel,30).replace(/[- ]/g,"");
+ if(!validText(d.name,1,40)||!/^01\d{8,9}$/.test(tel)||!/^\d{5}$/.test(d.zip||"")||!validText(d.address,5,180)||(d.detail&&!validText(d.detail,1,100))||(d.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(d.email))||String(d.email||"").length>100||d.agree!=="yes")return json({error:"delivery"},400);
+ const id="BC"+crypto.randomUUID().replace(/-/g,"").toUpperCase();const now=Date.now();
+ await e.SHOP_DB.prepare("INSERT INTO shop_orders(id,sku,qty,unit_price,shipping,amount,name,tel,zip,address,detail,email,status,created_at,updated_at,policy_revision) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,sku,qty,PRICES[sku],ship(e),amount,d.name.trim(),tel,d.zip,d.address.trim(),str(d.detail,100),str(d.email,100),"pending",now,now,await hash(e.SHOP_POLICY)).run();
+ const t=edi(),amt=String(amount),mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY;
+ // ASCII product name avoids EUC-KR encoding differences; buyer delivery information stays in our DB.
+ return json({fields:{GoodsName:"BitterCare "+sku+"M x"+qty,Amt:amt,MID:mid,EdiDate:t,Moid:id,SignData:await hash(t+mid+amt+k),PayMethod:"CARD",ReturnURL:origin(e)+"/api/shop/return",BuyerTel:tel,GoodsCl:"1",TransType:"0",NpLang:"KO",CharSet:"utf-8"}});
+}
+async function callback(r,e){if(!e.SHOP_DB||!e.NICEPAY_MID||!e.NICEPAY_MERCHANT_KEY)return json({error:"unavailable"},503);
+ const raw=await r.text();if(raw.length>20000)return json({error:"size"},400);
+ const p=new URLSearchParams(raw),id=p.get("Moid")||"";
+ if(!okOrder(id))return json({error:"order"},400);
+ const row=await getOrder(e,id);if(!row)return json({error:"not found"},404);
+ if(row.status!=="pending")return redirect(r,id);
+ if(p.get("AuthResultCode")!=="0000")return redirect(r,id); // never mutate order from an unsigned failure response
+ const mid=e.NICEPAY_MID,k=e.NICEPAY_MERCHANT_KEY,token=p.get("AuthToken")||"",tid=p.get("TxTid")||"",amt=p.get("Amt")||"";
+ const payUrl=safePGUrl(p.get("NextAppURL"),"pay"),cancelUrl=safePGUrl(p.get("NetCancelURL"),"cancel");
+ if(p.get("MID")!==mid||p.get("PayMethod")!=="CARD"||!amountMatches(amt,row.amount)||!token||!tid||token.length>128||tid.length>64||!payUrl||!cancelUrl||!eq((p.get("Signature")||"").toLowerCase(),await hash(token+mid+amt+k)))return json({error:"invalid authentication"},400);
+ // D1 compare-and-set + unique TID prevents concurrent duplicate approvals.
+ const lock=await e.SHOP_DB.prepare("UPDATE shop_orders SET status='approving',tid=?,updated_at=? WHERE id=? AND status='pending'").bind(tid,Date.now(),id).run();if(lock.meta?.changes!==1)return redirect(r,id);
+ const payload=async(net=false)=>{const t=edi();return {TID:tid,AuthToken:token,MID:mid,Amt:amt,EdiDate:t,SignData:await hash(token+mid+amt+t+k),CharSet:"utf-8",EdiType:"JSON",...(net?{NetCancel:"1"}:{})};};
+ let attempted=false;
+ try{attempted=true;const result=await requestPG(payUrl,await payload());const ra=String(result.Amt??"");
+ if(result.ResultCode==="3001"&&result.PayMethod==="CARD"&&result.MID===mid&&result.Moid===id&&result.TID===tid&&amountMatches(ra,row.amount)&&eq(String(result.Signature||"").toLowerCase(),await hash(tid+mid+ra+k))){
+ const saved=await e.SHOP_DB.prepare("UPDATE shop_orders SET status='paid',paid_at=?,updated_at=? WHERE id=? AND status='approving' AND tid=?").bind(Date.now(),Date.now(),id,tid).run();if(saved.meta?.changes!==1)throw Error("persist");return redirect(r,id);
+ }
+ // Non-success or inconsistent response: reconcile via NICEPAY network cancellation; no blind retry.
+ throw Error("unverified response");
+ }catch{let current;try{current=await getOrder(e,id);}catch{return redirect(r,id);}if(current?.status==="paid")return redirect(r,id);
+ let state="review";
+ if(attempted){try{const cr=await requestPG(cancelUrl,await payload(true)),ca=String(cr.CancelAmt??"");if(cr.ResultCode==="2001"&&cr.MID===mid&&cr.TID===tid&&amountMatches(ca,row.amount)&&eq(String(cr.Signature||"").toLowerCase(),await hash(tid+mid+ca+k)))state="cancelled";}catch{/* admin reconciliation required */}}
+ try{await e.SHOP_DB.prepare("UPDATE shop_orders SET status=?,updated_at=? WHERE id=? AND status='approving'").bind(state,Date.now(),id).run();}catch{/* unresolved state remains approving */}return redirect(r,id);}
+}
+async function lookup(r,e){if(!e.SHOP_DB||!sameOrigin(r))return json({error:"unavailable"},403);const d=await parseJSON(r);if(!okOrder(d.order))return json({error:"order"},400);const row=await getOrder(e,d.order);if(!row)return json({error:"order"},404);return json({status:row.status,amount:row.amount,sku:row.sku,qty:row.qty,tracking:row.tracking||null});}
+async function admin(r,e,route){if(!e.SHOP_DB||typeof e.SHOP_ADMIN_TOKEN!=="string"||e.SHOP_ADMIN_TOKEN.length<32||!eq(r.headers.get("Authorization"),"Bearer "+e.SHOP_ADMIN_TOKEN)||!sameOrigin(r))return json({error:"unauthorized"},401);
+ if(route==="admin-list"){let data=await e.SHOP_DB.prepare("SELECT id,sku,qty,amount,name,tel,zip,address,detail,email,tid,status,tracking,created_at FROM shop_orders WHERE status!='pending' ORDER BY created_at DESC LIMIT 100").all();return json({orders:data.results||[]});}
+ const d=await parseJSON(r),row=okOrder(d.id)?await getOrder(e,d.id):null;if(!row)return json({error:"order"},404);
+ const allowed={paid:["preparing","shipped"],preparing:["shipped"],shipped:[]};if(!allowed[row.status]?.includes(d.status))return json({error:"unallowed transition"},409);
+ const tracking=d.status==="shipped"?str(d.tracking,100):"";if(d.status==="shipped"&&!tracking)return json({error:"tracking required"},400);
+ const u=await e.SHOP_DB.prepare("UPDATE shop_orders SET status=?,tracking=?,updated_at=? WHERE id=? AND status=?").bind(d.status,tracking,Date.now(),d.id,row.status).run();return json({ok:u.meta?.changes===1});
+}
+export async function onRequest({request:r,env:e}){try{
+ const route=new URL(r.url).pathname.replace(/\/$/,"").split("/").pop();
+ if(r.method==="GET"&&route==="config")return json({enabled:enabled(e,r),prices:PRICES,shipping:ship(e)});
+ if(r.method==="GET"&&route==="policy")return new Response(validPolicy(e)?e.SHOP_POLICY:"공식몰 판매자 정보 및 거래 조건은 검토 중입니다. 카드결제는 아직 활성화되지 않았습니다.",{headers:{...HDR,"Content-Type":"text/plain; charset=utf-8"}});
+ if(r.method==="POST"&&route==="create")return await create(r,e);
+ if(r.method==="POST"&&route==="return")return await callback(r,e);
+ if(r.method==="POST"&&route==="status")return await lookup(r,e);
+ if(r.method==="POST"&&["admin-list","admin-update"].includes(route))return await admin(r,e,route);
+ return json({error:"not found"},404);
+ }catch{return json({error:"request failed"},400);}}

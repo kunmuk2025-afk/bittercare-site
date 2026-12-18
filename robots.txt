@@ -1,6 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /admin
+Disallow: /shop-admin
 Disallow: /api/
 
 Sitemap: https://www.bittercare.com/sitemap.xml

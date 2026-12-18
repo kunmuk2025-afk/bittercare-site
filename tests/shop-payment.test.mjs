@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import {DatabaseSync} from "node:sqlite";
+import {readFileSync} from "node:fs";
+import {onRequest,price,safePGUrl,hash} from "../functions/api/shop/[[route]].js";
+const db=new DatabaseSync(":memory:");db.exec(readFileSync(new URL("../shop-schema.sql",import.meta.url),"utf8"));
+const D1={prepare(sql){const q=(...args)=>({first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {...q(),bind:q};}};
+const origin="https://www.bittercare.com",mid="SRTEST0001",key="mock-key-only-not-a-live-credential-1234567890",admin="mock-admin-only-not-a-live-credential-1234567890";
+const env={SHOP_DB:D1,SHOP_ENABLED:"true",SHOP_ORIGIN:origin,NICEPAY_MID:mid,NICEPAY_MERCHANT_KEY:key,SHOP_ADMIN_TOKEN:admin,SHOP_SHIPPING_WON:"0",SHOP_POLICY:"MOCK TEST ONLY ".repeat(10),SHOP_POLICY_REVIEWED:"true"};
+async function request(path,data,extra={},e=env){return onRequest({request:new Request(origin+"/api/shop/"+path,{method:data===undefined?"GET":"POST",headers:data===undefined?{}:{Origin:origin,"Content-Type":"application/json",...extra},body:data===undefined?undefined:typeof data==="string"?data:JSON.stringify(data)}),env:e});}
+assert.equal(price("5",1,0),22800);assert.equal(price("10",2,0),61600);assert.throws(()=>price("5",0,0));assert.throws(()=>price("fake",1,0));assert.equal(safePGUrl("https://evil.example/webapi/pay_process.jsp","pay"),null);assert.equal(safePGUrl("https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp?redirect=bad","pay"),null);
+assert.equal((await (await request("config",undefined,{},{})).json()).enabled,false);
+assert.equal((await (await request("config")).json()).enabled,true);
+assert.equal((await request("create",{sku:"5",qty:1}, {}, {...env,SHOP_ENABLED:"false"})).status,503);
+const order={sku:"5",qty:1,name:"테스트",tel:"01012345678",zip:"12345",address:"테스트 배송지 10",detail:"",email:"",agree:"yes",amount:1};
+const create=async()=>{const r=await request("create",order);assert.equal(r.status,200);const j=await r.json();assert.equal(j.fields.Amt,"22800");assert.equal(j.fields.MID,mid);assert(!JSON.stringify(j).includes(key));return j.fields.Moid;};
+async function auth(id,tid,amount="22800"){const token="mockAuth"+tid;return new URLSearchParams({AuthResultCode:"0000",MID:mid,Moid:id,PayMethod:"CARD",AuthToken:token,TxTid:tid,Amt:amount,Signature:await hash(token+mid+amount+key),NextAppURL:"https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp",NetCancelURL:"https://dc1-api.nicepay.co.kr/webapi/cancel_process.jsp"}).toString();}
+const id=await create(),tid="mock-transaction-1";let requests=0,mode="success";
+globalThis.fetch=async(url,opts)=>{requests++;assert(url.startsWith("https://dc1-api.nicepay.co.kr"));const p=opts.body;assert.equal(p.get("Amt"),"22800");const thisTid=p.get("TID");const expected=await hash(p.get("AuthToken")+mid+p.get("Amt")+p.get("EdiDate")+key);assert.equal(p.get("SignData"),expected);
+if(mode==="failure"&&url.includes("pay_process"))throw Error("simulated timeout");
+if(url.includes("cancel_process"))return Response.json({ResultCode:"2001",MID:mid,TID:thisTid,CancelAmt:"000000022800",Signature:await hash(thisTid+mid+"000000022800"+key)});
+return Response.json({ResultCode:"3001",PayMethod:"CARD",MID:mid,Moid:id,TID:thisTid,Amt:"000000022800",Signature:await hash(thisTid+mid+"000000022800"+key)});};
+const cb=async(data)=>request("return",data,{"Content-Type":"application/x-www-form-urlencoded"});
+assert.equal((await cb(await auth(id,tid,"1"))).status,400);assert.equal(requests,0);
+assert.equal((await cb(await auth(id,tid))).status,303);assert.equal(requests,1);
+assert.equal((await cb(await auth(id,tid))).status,303);assert.equal(requests,1);
+let st=await (await request("status",{order:id})).json();assert.equal(st.status,"paid");assert(!("name" in st));assert.equal(st.amount,22800);
+assert.equal((await request("admin-list",{})).status,401);
+assert.equal((await request("admin-list",{},{Authorization:"Bearer "+admin})).status,200);
+assert.equal((await request("admin-update",{id,status:"shipped",tracking:"test tracking"},{Authorization:"Bearer "+admin})).status,200);
+assert.equal((await(await request("status",{order:id})).json()).status,"shipped");
+const second=await create();mode="failure";assert.equal((await cb(await auth(second,"mock-transaction-2"))).status,303);assert.equal((await(await request("status",{order:second})).json()).status,"cancelled");
+console.log("PASS: pricing, disabled gate, server pricing, signed approval, amount mismatch, duplicate callback, private order data, admin access, shipping update, network cancellation");
