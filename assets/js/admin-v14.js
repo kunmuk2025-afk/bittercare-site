@@ -4,7 +4,7 @@
  let page=0,total=0,loading=false;
  const stateNames={new:'답변 필요',progress:'처리 중',done:'완료'};
  const categoryNames={product:'제품·사용법',order:'주문·배송',return:'교환·반품',other:'제휴·기타'};
- function loginView(){ $('login-panel').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;$('inquiries').replaceChildren() }
+ function loginView(){ $('login-panel').hidden=false;$('dashboard').hidden=true;$('logout').hidden=true;$('inquiries').replaceChildren();document.dispatchEvent(new Event('bc-admin-logout')) }
  async function api(path,options={}){
   const response=await fetch('/api/admin/'+path,{...options,credentials:'same-origin',headers:{'Content-Type':'application/json',...options.headers}});
   let data;try{data=await response.json()}catch{throw Error('서버에 연결할 수 없습니다. Cloudflare 배포와 설정을 확인해 주세요.')}
@@ -18,6 +18,7 @@
  const pageLabel=path=>pageNames[path]||path;
  async function stats(){
   const data=await api('stats');$('login-panel').hidden=true;$('dashboard').hidden=false;$('logout').hidden=false;
+  document.dispatchEvent(new Event('bc-admin-ready'));
   setText('summary-date',data.day+' 기준 · 데이터 수집 시작 '+(data.started||'아직 기록 없음'));
   setText('today',fmt(data.visitors.today));setText('pending',fmt(data.inquiries.pending));setText('inquiry-total','보관 중인 전체 문의 '+fmt(data.inquiries.total)+'건');
   const counts=new Map(data.daily.map(r=>[r.day,r.visitors]));const dates=[];
@@ -59,3 +60,4 @@
  $('refresh').onclick=refresh;$('filter').onchange=()=>{page=0;refresh()};$('previous').onclick=()=>{if(page>0){page--;refresh()}};$('next').onclick=()=>{if((page+1)*20<total){page++;refresh()}};
  refresh();
 })();
+
