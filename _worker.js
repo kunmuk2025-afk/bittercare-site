@@ -1,5 +1,5 @@
 import adminPage from "./lib/admin-page.js";
-import {verifyAccess} from "./lib/access-auth.js";
+import {checkAccess,verifyAccess} from "./lib/access-auth.js";
 import {onRequest as shopRequest} from "./lib/shop-api.js";
 // BitterCare V15 — Cloudflare Pages advanced mode, no third-party dependencies.
 const encoder=new TextEncoder();
@@ -40,12 +40,18 @@ function cookie(token,age=3600){return `__Host-bcadmin=${token}; Path=/; HttpOnl
 function field(body,key,min,max){const v=body[key];if(typeof v!=='string'||v.trim().length<min||v.length>max)throw {status:400};return v.trim()}
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
- const privatePath=typeof env.ADMIN_PATH==='string'&&/^\/[a-zA-Z0-9]{16,40}$/.test(env.ADMIN_PATH)?env.ADMIN_PATH:null;
+ const privateSlug=typeof env.ADMIN_PATH==='string'?env.ADMIN_PATH.trim().replace(/^\//,'').replace(/\/$/,''):'';
+ const privatePath=/^[a-zA-Z0-9]{16,40}$/.test(privateSlug)?'/'+privateSlug:null;
  const noPage=()=>new Response('Not found',{status:404,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
  if(/^\/(?:lib|functions|tests)(?:[./]|$)/i.test(path)||/^\/(?:_worker\.js|shop-schema\.sql|admin-schema\.sql)$/i.test(path))return noPage();
  if(/^\/(?:admin|shop-admin)(?:[./]|$)/i.test(path)||/^\/api\/shop\/admin-/i.test(path))return noPage();
- if(privatePath&&path===privatePath){
-  if(request.method!=='GET'||!await verifyAccess(request,env))return noPage();
+ if(privatePath&&(path===privatePath||path===privatePath+'/')){
+  if(request.method!=='GET')return noPage();
+  const access=await checkAccess(request,env);
+  if(!access.ok){
+   console.warn('BitterCare admin access rejected',access.code);
+   return noPage();
+  }
   return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
  }
  if(path.startsWith('/api/shop/'))return shopRequest({request,env,context:ctx});
