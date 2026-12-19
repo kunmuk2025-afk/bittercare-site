@@ -96,7 +96,12 @@ export default {async fetch(request,env,ctx){
   }
   if(path.startsWith('/api/admin/')){
    const token=await authenticated(request,env);if(!token)return json({error:'로그인이 필요합니다.'},401);
-   if(path.startsWith('/api/admin/shop/'))return shopRequest({request,env,context:ctx,adminAuthenticated:true});
+   if(path.startsWith('/api/admin/shop/')){
+    if(path==='/api/admin/shop/admin-test-email')await limit(db,request,'test-email',1,60);
+    if(path==='/api/admin/shop/admin-test-create')await limit(db,request,'test-payment',2,600);
+    if(path==='/api/admin/shop/admin-pg-status'||path==='/api/admin/shop/admin-reconcile-cancel')await limit(db,request,'pg-inquiry',20,60);
+    return shopRequest({request,env,context:ctx,adminAuthenticated:true});
+   }
    if(path==='/api/admin/logout'&&request.method==='POST'){
     await db.prepare('DELETE FROM admin_sessions WHERE token_hash=?').bind(await hash(token)).run();return json({ok:true},200,{'Set-Cookie':cookie('',0)});
    }
