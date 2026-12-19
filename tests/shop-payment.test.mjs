@@ -5,7 +5,7 @@ import {onRequest,price,safePGUrl,hash} from "../functions/api/shop/[[route]].js
 const db=new DatabaseSync(":memory:");db.exec(readFileSync(new URL("../shop-schema.sql",import.meta.url),"utf8"));
 const D1={async batch(stmts){db.exec("BEGIN");try{const output=[];for(const stmt of stmts)output.push(await stmt.run());db.exec("COMMIT");return output;}catch(e){db.exec("ROLLBACK");throw e;}},prepare(sql){const q=(...args)=>({first:async()=>db.prepare(sql).get(...args),all:async()=>({results:db.prepare(sql).all(...args)}),run:async()=>({meta:{changes:Number(db.prepare(sql).run(...args).changes)}})});return {...q(),bind:q};}};
 const origin="https://www.bittercare.com",mid="SRTEST0001",key="mock-key-only-not-a-live-credential-1234567890",admin="mock-admin-only-not-a-live-credential-1234567890";
-const env={SHOP_DB:D1,SHOP_ENABLED:"true",SHOP_ORIGIN:origin,NICEPAY_MID:mid,NICEPAY_MERCHANT_KEY:key,ACCESS_AUD:"mock-aud",ADMIN_PATH:"/mock000000000000",EMAIL_API_TOKEN:"mock-email-token",EMAIL_ACCOUNT_ID:"1234567890abcdef1234567890abcdef",EMAIL_FROM:"notifications@bittercare.com",SHOP_POLICY:"MOCK TEST ONLY ".repeat(10),SHOP_POLICY_REVIEWED:"true"};
+const env={SHOP_DB:D1,SHOP_ENABLED:"true",SHOP_PG_APPROVED:"true",SHOP_LIVE_VERIFIED:"true",SHOP_ORIGIN:origin,NICEPAY_MID:mid,NICEPAY_MERCHANT_KEY:key,ACCESS_AUD:"mock-aud",ADMIN_PATH:"/mock000000000000",EMAIL_API_TOKEN:"mock-email-token",EMAIL_ACCOUNT_ID:"1234567890abcdef1234567890abcdef",EMAIL_FROM:"notifications@bittercare.com",SHOP_POLICY:"MOCK TEST ONLY ".repeat(10),SHOP_POLICY_REVIEWED:"true"};
 async function request(path,data,extra={},e=env){return onRequest({request:new Request(origin+"/api/shop/"+path,{method:data===undefined?"GET":"POST",headers:data===undefined?{}:{Origin:origin,"Content-Type":"application/json",...extra},body:data===undefined?undefined:typeof data==="string"?data:JSON.stringify(data)}),env:e,adminAuthenticated:extra.Authorization==="Bearer "+admin});}
 assert.equal(price("5",1,0),22800);assert.equal(price("10",2,0),61600);assert.throws(()=>price("5",0,0));assert.throws(()=>price("fake",1,0));assert.equal(safePGUrl("https://evil.example/webapi/pay_process.jsp","pay"),null);assert.equal(safePGUrl("https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp?redirect=bad","pay"),null);
 assert.equal((await (await request("config",undefined,{},{})).json()).enabled,false);
@@ -18,7 +18,7 @@ const order={sku:"5",qty:1,name:"테스트",tel:"01012345678",zip:"01234",addres
 const create=async(sku="5",qty=1)=>{const r=await request("create",{...order,sku,qty});assert.equal(r.status,200);const j=await r.json();assert.equal(j.fields.Amt,String(price(sku,qty,0)));assert.equal(j.fields.MID,mid);assert(!JSON.stringify(j).includes(key));return j.fields.Moid;};
 async function auth(id,tid,amount="22800"){const token="mockAuth"+tid;return new URLSearchParams({AuthResultCode:"0000",MID:mid,Moid:id,PayMethod:"CARD",AuthToken:token,TxTid:tid,Amt:amount,Signature:await hash(token+mid+amount+key),NextAppURL:"https://dc1-api.nicepay.co.kr/webapi/pay_process.jsp",NetCancelURL:"https://dc1-api.nicepay.co.kr/webapi/cancel_process.jsp"}).toString();}
 const id=await create(),tid="mock-transaction-1";let requests=0,mode="success",mockId=id,mockAmt="22800";
-let emailCalls=0;globalThis.fetch=async(url,opts)=>{if(url.startsWith("https://api.cloudflare.com/")){emailCalls++;const m=JSON.parse(opts.body);assert.deepEqual(m.to,["bittercare@naver.com"]);assert(!m.text.includes(order.tel));return Response.json({success:true});}requests++;assert(url.startsWith("https://dc1-api.nicepay.co.kr"));const p=opts.body;assert.equal(p.get("Amt"),mockAmt);const thisTid=p.get("TID");const expected=await hash(p.get("AuthToken")+mid+p.get("Amt")+p.get("EdiDate")+key);assert.equal(p.get("SignData"),expected);
+let emailCalls=0,inquiryCalls=0,queryMode="0";globalThis.fetch=async(url,opts)=>{assert.equal(opts.redirect,"manual");if(url.startsWith("https://api.cloudflare.com/")){emailCalls++;const m=JSON.parse(opts.body);assert.deepEqual(m.to,["bittercare@naver.com"]);assert(!m.text.includes(order.tel));return Response.json({success:true});}if(url==="https://webapi.nicepay.co.kr/webapi/inquery/trans_status.jsp"){inquiryCalls++;const p=opts.body;assert.equal(p.get("SignData"),await hash(p.get("TID")+mid+p.get("EdiDate")+key));return Response.json({ResultCode:"0000",TID:queryMode==="wrong"?"wrong":p.get("TID"),Status:queryMode});}requests++;assert(url.startsWith("https://dc1-api.nicepay.co.kr"));const p=opts.body;assert.equal(p.get("Amt"),mockAmt);const thisTid=p.get("TID");const expected=await hash(p.get("AuthToken")+mid+p.get("Amt")+p.get("EdiDate")+key);assert.equal(p.get("SignData"),expected);
 if(mode==="failure"&&url.includes("pay_process"))throw Error("simulated timeout");
 if(url.includes("cancel_process"))return Response.json({ResultCode:"2001",MID:mid,TID:thisTid,CancelAmt:"000000022800",Signature:await hash(thisTid+mid+"000000022800"+key)});
 return Response.json({ResultCode:"3001",PayMethod:"CARD",MID:mid,Moid:mockId,TID:thisTid,Amt:mockAmt.padStart(12,"0"),Signature:await hash(thisTid+mid+mockAmt.padStart(12,"0")+key)});};
@@ -65,3 +65,39 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_fulfillment_exports").ge
 console.log("PASS: BALGS one-time Excel export, paid-only, duplicate external ref, 5M/10M SKU, atomic outbox, duplicate protection, manual confirmation gates, pricing, disabled gate, server pricing, signed approval, amount mismatch, duplicate callback, private order data, admin access, shipping update, network cancellation");
 
 
+
+// Production never opens without explicit PG/domain approval and live verification.
+for(const config of [{SHOP_PG_APPROVED:"false"},{SHOP_LIVE_VERIFIED:"false"},{SHOP_TEST_ENABLED:"true"}])assert.equal((await(await request("config",undefined,{}, {...env,...config})).json()).enabled,false);
+const testEnv={...env,SHOP_ENABLED:"false",SHOP_TEST_ENABLED:"true",SHOP_LIVE_VERIFIED:"false"};
+assert.equal((await request("admin-test-config",{}, {},testEnv)).status,401);
+assert.equal((await(await request("admin-test-config",{},headers,testEnv)).json()).enabled,true);
+assert.equal((await request("create",order,{},testEnv)).status,503);
+assert.equal((await request("admin-test-create",order,{},testEnv)).status,401);
+assert.equal((await request("admin-test-create",{sku:"10",qty:1,tel:order.tel,testConfirmed:true},headers,testEnv)).status,400);
+assert.equal((await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,testConfirmed:false},headers,testEnv)).status,400);
+assert.equal((await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,testConfirmed:true},headers,{...testEnv,SHOP_PG_APPROVED:"false"})).status,503);
+const testCreate=await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,testConfirmed:true},headers,testEnv);
+assert.equal(testCreate.status,200);const testId=(await testCreate.json()).fields.Moid;assert(testId.startsWith("BT"));
+assert.equal(db.prepare("SELECT tel FROM shop_orders WHERE id=?").get(testId).tel,"");
+mode="success";mockId=testId;mockAmt="22800";const beforeTestMail=emailCalls;const testCallback=await request("return",await auth(testId,"mock-test-transaction"),{"Content-Type":"application/x-www-form-urlencoded"},testEnv);
+assert.equal(testCallback.status,303);assert(testCallback.headers.get("Location").includes("test=1"));assert.equal(emailCalls,beforeTestMail+1);
+assert.equal(db.prepare("SELECT status FROM shop_orders WHERE id=?").get(testId).status,"paid");
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_fulfillment WHERE order_id=?").get(testId).n,0);
+assert.equal((await request("admin-export-balgs",{id:testId,confirmed:true},headers,testEnv)).status,409);
+assert.equal((await request("admin-confirm-logistics",{id:testId,confirmed:true,external_ref:"test"},headers,testEnv)).status,409);
+assert.equal((await request("admin-update",{id:testId,status:"shipped",tracking:"test"},headers,testEnv)).status,409);
+const testList=await(await request("admin-list",{},headers,testEnv)).json();assert.equal(testList.counts.paid,1);assert(testList.orders.find(o=>o.id===testId));assert.equal(testList.liveEnabled,false);
+assert.equal((await request("admin-pg-status",{id:testId},{},testEnv)).status,401);
+assert.equal((await(await request("admin-pg-status",{id:testId},headers,testEnv)).json()).pgStatus,"approved");
+assert.equal((await request("admin-reconcile-cancel",{id:testId,confirmed:true},headers,testEnv)).status,409);
+queryMode="wrong";assert.equal((await request("admin-pg-status",{id:testId},headers,testEnv)).status,502);
+queryMode="1";assert.equal((await request("admin-reconcile-cancel",{id:testId,confirmed:false},headers,testEnv)).status,409);
+assert.equal((await request("admin-reconcile-cancel",{id:testId,confirmed:true},headers,testEnv)).status,200);
+assert.equal(db.prepare("SELECT status FROM shop_orders WHERE id=?").get(testId).status,"cancelled");
+// Independent alert test doesn't create an order, requires admin + explicit confirmation.
+const orderCount=db.prepare("SELECT COUNT(*) AS n FROM shop_orders").get().n;
+assert.equal((await request("admin-test-email",{confirmed:true},{},testEnv)).status,401);
+assert.equal((await request("admin-test-email",{confirmed:false},headers,testEnv)).status,409);
+assert.equal((await request("admin-test-email",{confirmed:true},headers,testEnv)).status,200);
+assert.equal(db.prepare("SELECT COUNT(*) AS n FROM shop_orders").get().n,orderCount);
+console.log("PASS: explicit PG approval & live verification gates, locked & isolated admin test checkout, real test no fulfillment or delivery PII, signed read-only PG status, full-cancel confirmation, test email-only endpoint");
