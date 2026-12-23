@@ -17,3 +17,31 @@
   .buy-size-choice span { font-size: 13px; }
 }
 @media (max-width: 320px) { .buy-size-picker { grid-template-columns: 1fr; } .buy-size-choice { min-height: 128px; } }
+
+/* Official-store benefits: emphasis without hiding the message or changing prices. */
+.v19-purchase-grid .bc-official-offer {
+  display: block; margin: 10px 0 4px; color: #147047;
+  font-size: clamp(15px, 1.45vw, 20px); font-weight: 800; line-height: 1.45;
+  letter-spacing: -.035em; overflow-wrap: normal; word-break: keep-all;
+}
+.buy-modal .bc-official-store { border-color: #91b9a2; background: #f7fbf7; }
+.buy-modal .bc-official-store:hover { border-color: #367956; background: #eff7f0; }
+.buy-modal .bc-official-benefits {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  color: #315b49; line-height: 1.5; overflow-wrap: normal; word-break: keep-all;
+}
+.buy-modal .bc-official-discount {
+  display: inline-block; padding: 2px 7px; border-radius: 5px;
+  background: #e3f2e5; color: #12633c; font-size: 14px; font-weight: 800;
+}
+.buy-modal[open] .bc-official-store:not([hidden]) .bc-official-benefits {
+  animation: bc-benefit-pulse 1.9s ease-in-out 2;
+  border-radius: 6px;
+}
+@keyframes bc-benefit-pulse {
+  0%, 100% { background-color: transparent; }
+  50% { background-color: #d9f0d9; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .buy-modal[open] .bc-official-store:not([hidden]) .bc-official-benefits { animation: none; }
+}
