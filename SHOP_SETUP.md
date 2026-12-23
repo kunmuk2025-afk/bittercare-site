@@ -69,3 +69,9 @@ Node.js 24 이상에서 `node tests/shop-payment.test.mjs` 실행. SQLite 메모
 - 관리자 본인이 NICE 결제창에서 승인 후 NICE 가맹점 관리자에서 취소하고 거래 내역 및 내부 주문 상태를 대사한다. 실제 승인 및 취소 검증이 끝나기 전 SHOP_LIVE_VERIFIED=false 유지.
 - 실제 판매 정책 및 개인정보 국외처리/위탁/보존 조건을 확인하기 전 SHOP_POLICY_REVIEWED=false 유지. 고객 공개 전 정책 검토, 배송·반품 및 알림 검증을 완료한다.
 - 실제 공개 전환은 SHOP_TEST_ENABLED=false, SHOP_LIVE_VERIFIED=true, SHOP_POLICY_REVIEWED=true, 유효한 SHOP_POLICY 및 PG 설정, SHOP_ENABLED=true가 모두 필요하다. 모의 테스트 자체는 운영 승인 증거가 아니다.
+
+
+## 2026-12-23 공식몰 가격 조정
+- 스마트스토어 할인 전 가격 5M 29,900원 / 10M 39,800원, 대표 승인 자사몰 결제 가격 21,800원 / 29,800원(각 1,000원 추가 할인), 무료배송.
+- 실제 승인 금액은 서버 PRICES 및 저장된 주문별 결제 금액을 사용한다. checkout의 expectedAmount가 현재 서버 금액과 다르면 결제창을 열지 않는다. 이전 가격으로 생성한 주문의 승인은 저장된 금액을 유지한다.
+- 운영 Cloudflare SHOP_POLICY 내 상품 가격, 홈페이지 구매 버튼과 공식몰 상품 선택 표시를 함께 갱신한다.
