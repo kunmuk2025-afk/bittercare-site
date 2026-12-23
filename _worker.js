@@ -40,6 +40,11 @@ function cookie(token,age=3600){return `__Host-bcadmin=${token}; Path=/; HttpOnl
 function field(body,key,min,max){const v=body[key];if(typeof v!=='string'||v.trim().length<min||v.length>max)throw {status:400};return v.trim()}
 export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
+ // NICEPAY is approved for one exact HTTPS origin. Canonicalize only public shop
+ // document navigation; never redirect API callbacks, POSTs or admin routes.
+ if(url.hostname==='www.bittercare.com'&&['GET','HEAD'].includes(request.method)&&/^\/shop(?:\.html)?\/?$/.test(path)){
+  return new Response(null,{status:302,headers:{Location:'https://bittercare.com/shop'+url.search,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+ }
  const privateSlug=typeof env.ADMIN_PATH==='string'?env.ADMIN_PATH.trim().replace(/^\//,'').replace(/\/$/,''):'';
  const privatePath=/^[a-zA-Z0-9]{16,40}$/.test(privateSlug)?'/'+privateSlug:null;
  const noPage=()=>new Response('Not found',{status:404,headers:{'Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow'}});
