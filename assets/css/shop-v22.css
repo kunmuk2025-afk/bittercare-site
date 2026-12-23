@@ -7,3 +7,22 @@ body.bc-shop{margin:0;font-family:Pretendard Variable,Pretendard,system-ui,sans-
 
 /* Official-store sale price and guest checkout */
 .bc-guest-note{display:flex;flex-wrap:wrap;align-items:center;gap:5px 9px;font-size:.93rem;color:#355b48;font-weight:650;margin:8px 0 14px;line-height:1.5}.bc-guest-note span{font-size:.78rem;font-weight:700;color:#2e6a4f;background:#e7f1e8;padding:2px 8px;border-radius:6px;white-space:nowrap}.bc-option-price{text-align:right;display:flex;flex-direction:column;gap:1px;align-items:flex-end;white-space:nowrap}.bc-option-price .bc-regular{font-size:.78rem;color:#64717c;font-weight:500;line-height:1.35}.bc-option-price s{color:#64717c}.bc-discount-line{display:flex;justify-content:flex-end;align-items:baseline;gap:8px}.bc-discount-line .bc-discount{color:#ad3d33;font-size:.93rem;font-weight:800}.bc-discount-line strong{color:var(--bc-blue);font-size:1.25rem;line-height:1.4}.bc-option>span:first-child{min-width:0}.bc-option>span:first-child small{font-size:.8rem}.bc-shop #pay-error{font-size:.9rem;color:#a1382e}.bc-shop #checkout+.bc-note{margin-bottom:0}.bc-shop .bc-card details{margin-top:12px}.bc-shop .bc-card details summary{cursor:pointer;color:#294b66;font-weight:650}@media(max-width:380px){.bc-option{gap:5px 8px;padding:12px 10px}.bc-option:has(input:checked){padding:11px 9px}.bc-discount-line{gap:4px}.bc-discount-line strong{font-size:1.08rem}.bc-discount-line .bc-discount{font-size:.84rem}.bc-option>span:first-child small{font-size:.72rem}}
+
+/* Official-store discount breakdown and compact product detail */
+.bc-summary .bc-shop-extra{color:#146a42;font-weight:750}
+.bc-summary .bc-shop-extra small{font-size:.76rem;font-weight:600;white-space:nowrap}
+.bc-shop-extra strong{white-space:nowrap}
+.bc-detail{margin-top:28px;padding:clamp(18px,3vw,32px)}
+.bc-detail-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:clamp(18px,4vw,36px);align-items:start;margin-top:22px}
+.bc-detail-visual{margin:0;border:1px solid var(--bc-line);border-radius:12px;overflow:hidden;background:white}
+.bc-detail-visual img{display:block;width:100%;height:auto}
+.bc-detail-copy h3{font-size:1.15rem;margin:0 0 8px}
+.bc-detail-copy p{margin:0 0 20px;color:#405366}
+.bc-detail-copy ol{margin:0;padding-left:1.45em;color:#405366}
+.bc-detail-copy li{margin:5px 0}
+.bc-detail-faq{border-top:1px solid var(--bc-line);margin-top:24px;padding-top:20px}
+.bc-detail-faq details{border-bottom:1px solid var(--bc-line);padding:10px 0}
+.bc-detail-faq details p{color:#405366;margin:8px 0 0}
+.bc-shop .bc-detail-back{display:inline-block;margin-top:18px;font-weight:750;color:var(--bc-green);text-underline-offset:3px}
+@media(max-width:760px){.bc-detail-grid{grid-template-columns:1fr}.bc-detail-visual{width:min(100%,360px);margin:0 auto}.bc-detail-copy h3{font-size:1.08rem}}
+@media(max-width:380px){.bc-summary .bc-shop-extra small{display:block}.bc-summary .bc-shop-extra{align-items:center}}
