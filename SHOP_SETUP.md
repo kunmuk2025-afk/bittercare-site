@@ -61,3 +61,11 @@ Node.js 24 이상에서 `node tests/shop-payment.test.mjs` 실행. SQLite 메모
 - Fail closed, 운영/미리보기 분리, 이전 배포 URL 및 pages.dev 보호, 새 관리자 접근 검증 후에만 운영 전환. 기존 경로에 대한 Access 차단은 이전 배포에도 적용해야 한다. 공개 홈페이지 및 문의/방문 기능은 유지.
 - Cloudflare Email Sending의 verified destination으로 bittercare@naver.com 등록 및 메일 수신 확인. notifications@bittercare.com 발신 도메인 설정 후 전용 Email Sending Write 권한의 API 토큰만 Secret EMAIL_API_TOKEN으로 저장, EMAIL_ACCOUNT_ID 및 EMAIL_FROM 설정. 무료 플랜에서 검증된 주소에 한해 발송. 승인 저장·물류 대기·알림 대기 기록은 한 DB batch로 저장하며 알림은 주문번호/상품/수량/가격만 발송, 고객 주소 전화번호 등은 포함하지 않는다. 실패·모호한 경우 자동 재전송하지 않고 관리자 대사 대상으로 표시. 실제 이메일 수신 및 승인 결제 확인 전 SHOP_ENABLED=false 유지.
 - 테스트: node tests/admin-access.test.mjs 및 node tests/shop-payment.test.mjs.
+
+
+## 운영 카드 승인 검증 (2026-12-23)
+- 신규 NICE MID SRbcare00m 및 해당 MID의 암호화 Secret NICEPAY_MERCHANT_KEY 사용. 이전 MID의 키를 혼용하지 않는다.
+- SHOP_ENABLED=false, SHOP_TEST_ENABLED=true, SHOP_PG_APPROVED=true 조건으로 관리자 전용 실제 5M 1개(22,800원) 검증만 허용한다. 일반 구매는 계속 차단된다. Access와 관리자 세션을 모두 검증한다. 테스트 주문은 고객 배송 정보 보관, 물류 등록 및 신규 고객 주문 알림 대상에서 제외된다.
+- 관리자 본인이 NICE 결제창에서 승인 후 NICE 가맹점 관리자에서 취소하고 거래 내역 및 내부 주문 상태를 대사한다. 실제 승인 및 취소 검증이 끝나기 전 SHOP_LIVE_VERIFIED=false 유지.
+- 실제 판매 정책 및 개인정보 국외처리/위탁/보존 조건을 확인하기 전 SHOP_POLICY_REVIEWED=false 유지. 고객 공개 전 정책 검토, 배송·반품 및 알림 검증을 완료한다.
+- 실제 공개 전환은 SHOP_TEST_ENABLED=false, SHOP_LIVE_VERIFIED=true, SHOP_POLICY_REVIEWED=true, 유효한 SHOP_POLICY 및 PG 설정, SHOP_ENABLED=true가 모두 필요하다. 모의 테스트 자체는 운영 승인 증거가 아니다.
