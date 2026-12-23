@@ -67,10 +67,12 @@ console.log("PASS: BALGS one-time Excel export, paid-only, duplicate external re
 
 
 // Production never opens without explicit PG/domain approval and live verification.
-for(const config of [{SHOP_PG_APPROVED:"false"},{SHOP_LIVE_VERIFIED:"false"},{SHOP_TEST_ENABLED:"true"}])assert.equal((await(await request("config",undefined,{}, {...env,...config})).json()).enabled,false);
-const testEnv={...env,SHOP_ENABLED:"false",SHOP_TEST_ENABLED:"true",SHOP_LIVE_VERIFIED:"false"};
+for(const config of [{SHOP_PG_APPROVED:"false"},{SHOP_LIVE_VERIFIED:"false"},{SHOP_TEST_ENABLED:"true"},{SHOP_POLICY_REVIEWED:"false"},{SHOP_POLICY:undefined}])assert.equal((await(await request("config",undefined,{}, {...env,...config})).json()).enabled,false);
+const testEnv={...env,SHOP_ENABLED:"false",SHOP_TEST_ENABLED:"true",SHOP_LIVE_VERIFIED:"false",SHOP_POLICY:undefined,SHOP_POLICY_REVIEWED:"false"};
 assert.equal((await request("admin-test-config",{}, {},testEnv)).status,401);
 assert.equal((await(await request("admin-test-config",{},headers,testEnv)).json()).enabled,true);
+assert.equal((await(await request("admin-test-config",{},headers,{...testEnv,NICEPAY_MERCHANT_KEY:undefined})).json()).enabled,false);
+assert.equal((await(await request("config",undefined,{}, {...testEnv,SHOP_ENABLED:"true",SHOP_TEST_ENABLED:"false",SHOP_LIVE_VERIFIED:"true"})).json()).enabled,false);
 assert.equal((await request("create",order,{},testEnv)).status,503);
 assert.equal((await request("admin-test-create",order,{},testEnv)).status,401);
 assert.equal((await request("admin-test-create",{sku:"10",qty:1,tel:order.tel,testConfirmed:true},headers,testEnv)).status,400);
@@ -78,7 +80,9 @@ assert.equal((await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,tes
 assert.equal((await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,testConfirmed:true},headers,{...testEnv,SHOP_PG_APPROVED:"false"})).status,503);
 const testCreate=await request("admin-test-create",{sku:"5",qty:1,tel:order.tel,testConfirmed:true},headers,testEnv);
 assert.equal(testCreate.status,200);const testId=(await testCreate.json()).fields.Moid;assert(testId.startsWith("BT"));
-assert.equal(db.prepare("SELECT tel FROM shop_orders WHERE id=?").get(testId).tel,"");
+const testRow=db.prepare("SELECT tel,zip,address,detail,email,policy_revision FROM shop_orders WHERE id=?").get(testId);
+for(const field of ["tel","zip","address","detail","email"])assert.equal(testRow[field],"");
+assert.equal(testRow.policy_revision,await hash("BitterCare admin-only PG verification v1; no fulfillment"));
 mode="success";mockId=testId;mockAmt="22800";const beforeTestMail=emailCalls;const testCallback=await request("return",await auth(testId,"mock-test-transaction"),{"Content-Type":"application/x-www-form-urlencoded"},testEnv);
 assert.equal(testCallback.status,303);assert(testCallback.headers.get("Location").includes("test=1"));assert.equal(emailCalls,beforeTestMail+1);
 assert.equal(db.prepare("SELECT status FROM shop_orders WHERE id=?").get(testId).status,"paid");
