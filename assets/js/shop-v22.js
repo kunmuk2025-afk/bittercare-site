@@ -3,11 +3,11 @@ const $=s=>document.querySelector(s), form=$("#checkout"), delivery=$("#delivery
 const prices={"5":21800,"10":29800},officialDiscountPerUnit=1000;let config={enabled:false,shipping:0},busy=false;
 const won=n=>n.toLocaleString("ko-KR")+"원";
 const selected=()=>new FormData(form).get("sku")||"5";
-function render(){const qty=Number($("#qty").value),sub=prices[selected()]*qty,discount=officialDiscountPerUnit*qty;$("#subtotal").textContent=won(sub+discount);$("#extra-discount").textContent="−"+won(discount);$("#shipping").textContent=config.shipping===0?"무료배송 (0원)":won(config.shipping);$("#total").textContent=won(sub+(config.shipping||0));}
+function render(){const qty=Number($("#qty").value),sub=prices[selected()]*qty,discount=officialDiscountPerUnit*qty;const discountEl=$("#extra-discount");$("#subtotal").textContent=won(discountEl?sub+discount:sub);if(discountEl)discountEl.textContent="−"+won(discount);$("#shipping").textContent=config.shipping===0?"무료배송 (0원)":won(config.shipping);$("#total").textContent=won(sub+(config.shipping||0));}
 const params=new URLSearchParams(location.search),test=params.get("test")==="1";if(prices[params.get("size")])form.querySelector('input[value="'+params.get("size")+'"]').checked=true;
 if(test){
  document.querySelector(".bc-guest-note").hidden=true;
- document.querySelector("#product-details").hidden=true;
+ const details=document.querySelector("#product-details");if(details)details.hidden=true;
  document.querySelector("main h1").textContent="관리자 카드결제 검증";
  document.querySelector(".bc-lead").textContent="관리자 전용 실제 카드 승인·취소 검증입니다. 상품은 발송하지 않습니다. 일반 고객은 이용할 수 없습니다.";
  form.querySelector('input[value="5"]').checked=true;form.querySelector('input[value="10"]').disabled=true;$("#qty").value="1";$("#qty").disabled=true;
