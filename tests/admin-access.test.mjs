@@ -30,6 +30,25 @@ const html=await worker.fetch(req(env.ADMIN_PATH,valid),env);assert.equal(html.s
 assert.equal((await worker.fetch(req('/api/admin/stats'),{...env,VISITOR_DB:{}})).status,403);
 assert.equal((await worker.fetch(req('/api/admin/shop/admin-list',valid,origin,'POST'),{...env,VISITOR_DB:{}})).status,401);
 assert.equal((await worker.fetch(req('/'),env)).status,200);
+const www='https://www.bittercare.com';
+for(const path of ['/shop','/shop/','/shop.html','/shop.html/']){
+ const query='?size=10&order=BC0123456789ABCDEF0123456789ABCDEF';
+ const redirected=await worker.fetch(req(path+query,undefined,www),env);
+ assert.equal(redirected.status,302);
+ assert.equal(redirected.headers.get('Location'),origin+'/shop'+query);
+ assert.equal(redirected.headers.get('Cache-Control'),'no-store');
+}
+assert.equal((await worker.fetch(req('/shop?size=5',undefined,www,'HEAD'),env)).status,302);
+assert.equal((await worker.fetch(req('/shop',undefined,www,'POST'),env)).status,200);
+assert.equal((await worker.fetch(req('/shop',undefined,origin),env)).status,200);
+assert.equal((await worker.fetch(req('/shop',undefined,'https://bittercare-site.pages.dev'),env)).status,200);
+assert.equal((await worker.fetch(req('/',undefined,www),env)).status,200);
+assert.equal((await worker.fetch(req(env.ADMIN_PATH,valid,www),env)).status,404);
+assert.equal((await(await worker.fetch(req('/api/shop/config',undefined,www),env)).json()).enabled,false);
+const fixed=await worker.fetch(req('/shop?next=https%3A%2F%2Fevil.example',undefined,www),env);
+assert.equal(new URL(fixed.headers.get('Location')).origin,origin);
+console.log('PASS: exact www public checkout canonical redirect, preserved query, unchanged API and admin gates.');
+
 assert.equal((await (await worker.fetch(req('/api/shop/config'),env)).json()).enabled,false);
 assert.equal((await worker.fetch(req('/lib/admin-page.js'),env)).status,404);
 console.log('PASS: signed Access JWT, wrong audience/email/host/expiry/signature, private route, legacy route, admin session gate, shop disabled, source block');
