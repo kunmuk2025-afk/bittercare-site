@@ -10,12 +10,13 @@ if(test){
  document.querySelector(".bc-lead").textContent="관리자 전용 실제 카드 승인·취소 검증입니다. 상품은 발송하지 않습니다. 일반 고객은 이용할 수 없습니다.";
  form.querySelector('input[value="5"]').checked=true;form.querySelector('input[value="10"]').disabled=true;$("#qty").value="1";$("#qty").disabled=true;
  delivery.querySelector("legend").textContent="관리자 검증 결제";
+ delivery.querySelector(".bc-note").textContent="관리자 본인 연락처는 NICEPAY 결제 인증에만 사용하며 주문 DB에는 저장하지 않습니다. 배송은 발생하지 않습니다.";
  for(const input of delivery.querySelectorAll("input"))if(input.name!=="tel"&&input.name!=="agree"){input.disabled=true;input.closest("label").hidden=true;}
  const agree=delivery.querySelector('input[name="agree"]');agree.parentNode.lastChild.textContent=" 실제 카드로 22,800원을 결제하고 NICEPAY에서 취소·환불을 확인합니다. 상품은 발송하지 않습니다.";
 }
 form.addEventListener("change",render);render();
 async function readJSON(r){if(!r.ok)throw new Error("서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");return r.json();}
-async function init(){try{const c=await readJSON(await fetch(test?"/api/admin/shop/admin-test-config":"/api/shop/config",test?{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"}:{cache:"no-store"}));if(c.prices?.["5"]!==prices["5"]||c.prices?.["10"]!==prices["10"]||c.shipping!==0)throw Error("price mismatch");config=c;render();if(c.enabled){stat.textContent=test?"검증 전용 · 실제 결제 / 배송 없음":"나이스페이 신용·체크카드 결제";delivery.hidden=false;delivery.disabled=false;$("#seller").hidden=false;btn.disabled=false;btn.textContent=test?"검증 결제 22,800원":"NICEPAY 카드 결제하기";}else stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다."; }catch{stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다.";}}
+async function init(){try{const c=await readJSON(await fetch(test?"/api/admin/shop/admin-test-config":"/api/shop/config",test?{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",cache:"no-store"}:{cache:"no-store"}));if(c.prices?.["5"]!==prices["5"]||c.prices?.["10"]!==prices["10"]||c.shipping!==0)throw Error("price mismatch");config=c;render();if(c.enabled){stat.textContent=test?"검증 전용 · 실제 결제 / 배송 없음":"나이스페이 신용·체크카드 결제";delivery.hidden=false;delivery.disabled=false;$("#seller").hidden=test;btn.disabled=false;btn.textContent=test?"검증 결제 22,800원":"NICEPAY 카드 결제하기";}else stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다."; }catch{stat.textContent="공식몰 결제 준비 중입니다. 기존 판매처에서 구매하실 수 있습니다.";}}
 let sdkPromise;
 function loadSDK(){if(typeof window.goPay==="function")return Promise.resolve();return sdkPromise||(sdkPromise=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="https://web.nicepay.co.kr/v3/webstd/js/nicepay-3.0.js";s.onload=()=>typeof window.goPay==="function"?resolve():reject(Error("PG SDK"));s.onerror=()=>reject(Error("PG SDK"));document.head.append(s);}));}
 window.nicepaySubmit=()=>HTMLFormElement.prototype.submit.call(pg);
