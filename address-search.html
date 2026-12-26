@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src https://t1.kakaocdn.net 'unsafe-inline'; frame-src https://postcode.map.kakao.com; style-src 'unsafe-inline'; img-src https://t1.kakaocdn.net data:; connect-src https://t1.kakaocdn.net https://postcode.map.kakao.com; base-uri 'none'; form-action 'none'">
+<title>도로명주소 검색</title><style>html,body,#postcode{height:100%;width:100%;margin:0;overflow:hidden}body{font-family:system-ui,sans-serif;color:#183047}#message{font-size:14px;padding:14px;margin:0}#message[hidden]{display:none}</style></head><body><div id="postcode"><p id="message" role="status">주소 검색을 불러오고 있습니다.</p></div>
+<script>
+(function(){
+ const container=document.getElementById("postcode"),message=document.getElementById("message");
+ function failure(){message.hidden=false;message.textContent="주소 검색을 불러오지 못했습니다. 검색창을 닫고 다시 시도하거나 직접 입력해 주세요.";}
+ const script=document.createElement("script");script.src="https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";script.async=true;
+ script.onerror=failure;
+ script.onload=function(){
+  if(!window.kakao||typeof window.kakao.Postcode!=="function"){failure();return;}
+  try{
+   new window.kakao.Postcode({width:"100%",height:"100%",oncomplete:function(data){
+    const zip=data.zonecode,address=data.roadAddress||data.address||data.jibunAddress;
+    if(typeof zip!=="string"||!/^\d{5}$/.test(zip)||typeof address!=="string"||address.trim().length<5||address.length>180)return;
+    parent.postMessage({type:"bc-address-selected",zip:zip,address:address.trim()},location.origin);
+   }}).embed(container,{autoClose:false});
+   message.hidden=true;
+  }catch(e){failure();}
+ };
+ document.head.appendChild(script);
+})();
+</script></body></html>
