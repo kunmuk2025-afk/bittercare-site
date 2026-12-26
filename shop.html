@@ -5,6 +5,24 @@
 .bc-film{position:relative;flex:1 0 0;min-height:0;overflow:hidden;border-radius:22px;background:#edf2ed}
 .bc-film video{position:absolute;inset:0;margin:auto;height:100%;width:auto;max-width:100%;object-fit:contain;border-radius:20px}
 @media(max-width:760px){.bc-shop-grid>.bc-media{display:contents}.bc-media>.bc-note{margin:0}.bc-film{grid-row:4;width:min(100%,360px);aspect-ratio:9/16;justify-self:center}}
+.bc-address-field{font-weight:650;font-size:.93rem;margin:14px 0}
+.bc-address-row{display:flex;align-items:stretch;gap:8px;margin-top:5px}
+.bc-address-row input{flex:1;min-width:0;margin-top:0!important;cursor:pointer}
+.bc-address-row button{white-space:nowrap;padding:9px 12px;font-size:.9rem}
+.bc-address-row input[readonly]{background:#f8faf8}
+.bc-address-feedback{color:#a43d31;font-size:.88rem;margin:5px 0 9px}
+#address-picker[hidden],#manual-zip-field[hidden],#address-feedback[hidden]{display:none!important}
+#address-dialog{box-sizing:border-box;width:min(calc(100% - 28px),520px);max-height:calc(100dvh - 28px);margin:auto;padding:16px;border:1px solid #d6e0d9;border-radius:16px;box-shadow:0 20px 70px #132d4460;color:#183047;overflow:auto}
+#address-dialog::backdrop{background:#0c263b85}
+.bc-address-dialog-head,.bc-address-dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.bc-address-dialog-head h2{font-size:1.25rem;margin:0}
+.bc-address-dialog-head button,.bc-address-dialog-foot button{padding:8px 12px;font-size:.85rem;white-space:nowrap}
+.bc-address-dialog-foot button{background:#edf2ed;color:#183047}
+.bc-address-dialog-note{font-size:.88rem;margin:8px 0;color:#53636b}
+.bc-address-dialog-foot{margin-top:8px}
+.bc-address-dialog-foot small{font-size:.74rem;color:#53636b}
+#address-frame{display:block;width:100%;height:min(500px,60dvh);min-height:360px;border:1px solid #d6e0d9;border-radius:8px}
+@media(max-width:480px){#address-dialog{padding:12px;width:calc(100% - 16px)}.bc-address-row button{padding:9px 10px;font-size:.85rem}#address-frame{min-height:330px}}
 </style></head>
 <body class="bc-shop"><header class="bc-shop-header"><nav><a class="bc-brand" href="/">Bitter<span>Care</span>™</a><div class="bc-navlinks"><a href="/usage-guide">사용 가이드</a><a href="/contact">고객 문의</a></div></nav></header>
 <main class="bc-shop-main"><h1>비터케어 공식몰</h1><p class="bc-lead">혼내기 전에 이해부터. 자주 무는 곳에 필요한 만큼 잘라 붙이는 행동 관리 보조 스티커입니다.</p>
@@ -12,7 +30,11 @@
 <div class="bc-shop-grid"><div class="bc-media"><img class="bc-product-photo" src="/assets/img/product-photo-v20.webp" alt="비터케어 쓴맛 스티커 제품"><p class="bc-note">강아지마다 반응은 다를 수 있어요. 가구·문틀의 반복 접촉 부위에 붙이고 대체 씹기와 함께 활용하세요. 위험한 전선이나 삼킬 수 있는 물건은 접근 차단과 물리적 보호가 우선입니다.</p><div class="bc-film"><video aria-label="비터케어 쓴맛 스티커 실제 사용 영상" autoplay muted loop playsinline controls preload="metadata" poster="/assets/img/bittercare-review-v21.jpg" width="720" height="1280" src="/assets/video/bittercare-review-v21.mp4"><a href="/assets/video/bittercare-review-v21.mp4">사용 영상 보기</a></video></div></div>
 <div class="bc-card"><form id="checkout"><h2>상품 선택</h2><p class="bc-guest-note">회원가입 없이 바로 구매하실 수 있어요. <span>기본 배송비 무료</span><br>제주·도서산간 추가 배송비 별도</p><label class="bc-option"><span><input type="radio" name="sku" value="5" checked><strong>5M</strong><small>필요한 곳부터 가볍게 · 폭 25mm</small></span><span class="bc-option-price"><small class="bc-regular">정가 <s>29,900원</s></small><span class="bc-discount-line"><b class="bc-discount">24%</b><strong>22,800원</strong></span></span></label><label class="bc-option"><span><input type="radio" name="sku" value="10"><strong>10M</strong><small>여러 곳에 넉넉하게 · 폭 25mm</small></span><span class="bc-option-price"><small class="bc-regular">정가 <s>39,800원</s></small><span class="bc-discount-line"><b class="bc-discount">23%</b><strong>30,800원</strong></span></span></label><label class="bc-field">수량<select id="qty" name="qty"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></label><div class="bc-summary"><div><span>상품 금액 (추가 할인 전)</span><strong id="subtotal">22,800원</strong></div><div class="bc-shop-extra"><span>공식몰 추가 할인 <small>(개당 1,000원)</small></span><strong id="extra-discount">−1,000원</strong></div><div><span>기본 배송비</span><span id="shipping">0원</span></div><p style="margin:4px 0 8px;font-size:.8rem;color:#53636b">제주·도서산간 추가 배송비 별도</p><div class="bc-total"><span>결제 예정 금액</span><strong id="total">21,800원</strong></div></div>
 <p id="shop-status" class="bc-shop-status" role="status">결제 가능 여부를 확인하고 있습니다.</p>
-<fieldset id="delivery" hidden disabled style="border:0;padding:0;margin:20px 0 0"><legend><strong>비회원 배송 정보</strong></legend><p class="bc-delivery-note">기본 배송비 무료 (제주·도서산간 지역은 추가 배송비가 발생합니다).<br>결제 후 영업일 1~3일 이내 출고 예정</p><label class="bc-field">받는 분<input name="name" maxlength="40" autocomplete="shipping name" required></label><label class="bc-field">연락처<input name="tel" type="tel" maxlength="20" autocomplete="shipping tel" required></label><label class="bc-field">우편번호<input name="zip" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="shipping postal-code" required></label><label class="bc-field">기본 주소<input name="address" maxlength="180" autocomplete="shipping address-line1" required></label><label class="bc-field">상세 주소<input name="detail" maxlength="100" autocomplete="shipping address-line2"></label><label class="bc-field">이메일 (선택)<input name="email" type="email" maxlength="100" autocomplete="email"></label><p class="bc-note"><a href="/api/shop/policy" target="_blank" rel="noopener">배송·교환/반품·개인정보 및 판매자 정보 확인</a></p><label class="bc-agree"><input type="checkbox" name="agree" value="yes" required>상품 및 배송·환불 조건과 주문에 필요한 개인정보 처리·국외 처리위탁 안내를 확인했습니다.</label></fieldset><button class="bc-block" id="pay" type="submit" disabled>결제 준비 중</button></form><form id="pg-form" method="post" action="/api/shop/return" accept-charset="UTF-8" hidden></form><p id="pay-error" role="alert"></p><details><summary>주문 상태 조회</summary><form method="get" action="/shop"><label class="bc-field">주문번호<input name="order" placeholder="주문번호" pattern="B[CT][A-F0-9]{32}" required></label><button type="submit">조회하기</button></form></details></div></div>
+<fieldset id="delivery" hidden disabled style="border:0;padding:0;margin:20px 0 0"><legend><strong>비회원 배송 정보</strong></legend><p class="bc-delivery-note">기본 배송비 무료 (제주·도서산간 지역은 추가 배송비가 발생합니다).<br>결제 후 영업일 1~3일 이내 출고 예정</p><label class="bc-field">받는 분<input name="name" maxlength="40" autocomplete="shipping name" required></label><label class="bc-field">연락처<input name="tel" type="tel" maxlength="20" autocomplete="shipping tel" required></label><div id="address-picker">
+<div class="bc-address-field"><label for="delivery-address">기본 주소</label>
+<div class="bc-address-row"><input id="delivery-address" name="address" maxlength="180" autocomplete="shipping address-line1" placeholder="도로명주소를 검색해 주세요" readonly required aria-describedby="address-feedback"><button id="address-search" type="button" aria-haspopup="dialog">주소 검색</button></div></div>
+<div id="manual-zip-field" hidden><label class="bc-field" for="delivery-zip">우편번호 (직접 입력)<input id="delivery-zip" name="zip" type="hidden" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="shipping postal-code"></label></div>
+<p id="address-feedback" class="bc-address-feedback" hidden role="status"></p></div><label class="bc-field">상세 주소<input name="detail" maxlength="100" autocomplete="shipping address-line2"></label><label class="bc-field">이메일 (선택)<input name="email" type="email" maxlength="100" autocomplete="email"></label><p class="bc-note"><a href="/api/shop/policy" target="_blank" rel="noopener">배송·교환/반품·개인정보 및 판매자 정보 확인</a></p><label class="bc-agree"><input type="checkbox" name="agree" value="yes" required>상품 및 배송·환불 조건과 주문에 필요한 개인정보 처리·국외 처리위탁 안내를 확인했습니다.</label></fieldset><button class="bc-block" id="pay" type="submit" disabled>결제 준비 중</button></form><form id="pg-form" method="post" action="/api/shop/return" accept-charset="UTF-8" hidden></form><p id="pay-error" role="alert"></p><details><summary>주문 상태 조회</summary><form method="get" action="/shop"><label class="bc-field">주문번호<input name="order" placeholder="주문번호" pattern="B[CT][A-F0-9]{32}" required></label><button type="submit">조회하기</button></form></details></div></div>
 <section class="bc-detail bc-card" id="product-details" aria-labelledby="product-details-title">
 <h2 id="product-details-title">상품 상세 안내</h2>
 <div class="bc-detail-grid">
@@ -36,5 +58,11 @@
 <a class="bc-detail-back" href="#checkout">상품 선택으로 돌아가기 ↑</a>
 </section>
 </main>
+<dialog id="address-dialog" aria-labelledby="address-dialog-title">
+<div class="bc-address-dialog-head"><h2 id="address-dialog-title">도로명주소 검색</h2><button id="address-close" type="button" aria-label="주소 검색 닫기">닫기</button></div>
+<p class="bc-address-dialog-note">도로명·건물명으로 검색하고 주소를 선택해 주세요.</p>
+<iframe id="address-frame" title="카카오 도로명주소 검색" sandbox="allow-scripts allow-forms" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+<div class="bc-address-dialog-foot"><small>검색어는 카카오 주소검색 서비스에서 처리됩니다.</small><button id="address-manual" type="button">직접 입력</button></div>
+</dialog>
 <footer class="bc-shop-footer"><div>© 2026 BitterCare · 주식회사 건묵 (대표 노현민)</div><div>사업자등록번호 122-86-49985 · 통신판매업 제2025-용인기흥-02468호</div><div>경기도 용인시 기흥구 동백죽전대로 444 쥬네브 6층 씨608-디68호(중동)</div><div><a href="tel:070-8098-6839">070-8098-6839</a> · <a href="mailto:bittercare@naver.com">bittercare@naver.com</a> · <a href="/api/shop/policy" id="seller" hidden>판매자·배송·환불·개인정보 처리방침</a></div></footer>
-<script src="/assets/js/shop-v23.js?v=20261226-payment" defer></script></body></html>
+<script src="/assets/js/shop-v24.js?v=20261226-address" defer></script></body></html>
