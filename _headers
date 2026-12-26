@@ -30,3 +30,15 @@
   Referrer-Policy: no-referrer
 /shop.html
   Referrer-Policy: no-referrer
+
+# Only the isolated address-search document can be embedded by the checkout origin.
+https://www.bittercare.com/address-search
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors https://bittercare.com
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
+https://www.bittercare.com/address-search.html
+  ! X-Frame-Options
+  Content-Security-Policy: frame-ancestors https://bittercare.com
+  X-Robots-Tag: noindex, nofollow
+  Cache-Control: no-store
