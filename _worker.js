@@ -1,6 +1,7 @@
 import adminPage from "./lib/admin-page.js";
 import {checkAccess,verifyAccess} from "./lib/access-auth.js";
 import {onRequest as shopRequest} from "./lib/shop-api.js";
+import {commercePath,commerceRequest,renderShop} from "./lib/shop-commerce.js";
 // BitterCare V15 — Cloudflare Pages advanced mode, no third-party dependencies.
 const encoder=new TextEncoder();
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -42,8 +43,8 @@ export default {async fetch(request,env,ctx){
  const url=new URL(request.url),path=url.pathname;
  // NICEPAY is approved for one exact HTTPS origin. Canonicalize only public shop
  // document navigation; never redirect API callbacks, POSTs or admin routes.
- if(url.hostname==='www.bittercare.com'&&['GET','HEAD'].includes(request.method)&&/^\/shop(?:\.html)?\/?$/.test(path)){
-  return new Response(null,{status:302,headers:{Location:'https://bittercare.com/shop'+url.search,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
+ if(url.hostname==='www.bittercare.com'&&['GET','HEAD'].includes(request.method)&&(/^\/shop(?:\.html)?\/?$/.test(path)||commercePath(path))){
+  return new Response(null,{status:302,headers:{Location:'https://bittercare.com'+(commercePath(path)?path:'/shop')+url.search,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
  }
  const privateSlug=typeof env.ADMIN_PATH==='string'?env.ADMIN_PATH.trim().replace(/^\//,'').replace(/\/$/,''):'';
  const privatePath=/^[a-zA-Z0-9]{16,40}$/.test(privateSlug)?'/'+privateSlug:null;
@@ -59,6 +60,8 @@ export default {async fetch(request,env,ctx){
   }
   return new Response(adminPage,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Robots-Tag':'noindex, nofollow, noarchive','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
  }
+ if(commercePath(path))return commerceRequest(request,env);
+ if(/^\/shop(?:\.html)?\/?$/.test(path)&&['GET','HEAD'].includes(request.method))return renderShop(request,env,await env.ASSETS.fetch(request));
  if(path.startsWith('/api/shop/'))return shopRequest({request,env,context:ctx});
  if(!path.startsWith('/api/'))return env.ASSETS.fetch(request);
  try{
