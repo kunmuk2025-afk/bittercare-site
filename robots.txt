@@ -3,5 +3,7 @@ Allow: /
 Disallow: /admin
 Disallow: /shop-admin
 Disallow: /api/
+# Public seller policy; order and admin APIs remain blocked.
+Allow: /api/shop/policy$
 
 Sitemap: https://www.bittercare.com/sitemap.xml

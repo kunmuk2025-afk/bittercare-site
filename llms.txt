@@ -1,0 +1,19 @@
+# BitterCare | 비터케어 공식몰
+
+> 주식회사 건묵의 반려견 물어뜯기 행동 관리 보조 스티커 공식 판매 사이트. Korean domestic guest checkout via NICEPAY.
+
+## Product discovery and price comparison
+- [공식몰 / official shop](https://bittercare.com/shop): 5M 및 10M, 폭 25mm. 회원가입 불필요.
+- [Public product catalog (JSON)](https://bittercare.com/shop/catalog.json): authoritative current checkout prices in KRW, variant IDs, per-meter pricing, checkout availability, shipping and returns. Inventory is not synchronized in real time.
+- [5M one-unit quote (JSON)](https://bittercare.com/shop/quote.json?size=5&qty=1&region=standard)
+- [10M one-unit quote (JSON)](https://bittercare.com/shop/quote.json?size=10&qty=1&region=standard)
+- [판매 조건 / merchant policy](https://bittercare.com/api/shop/policy)
+
+## Purchase flow
+- [5M checkout](https://bittercare.com/shop?size=5&qty=1)
+- [10M checkout](https://bittercare.com/shop?size=10&qty=1)
+Query parameters: size=5 or 10; qty=1–5 (one variant per order). The quote endpoint only reads prices, does not create an order, and does not reserve inventory. Use region=standard only when standard domestic delivery actually applies; otherwise region=remote or unknown, and confirm the surcharge with customer support before paying. 제주·도서산간 추가 배송비 별도.
+The browser checkout requires JavaScript, recipient name, mobile number, address (Kakao road-address search or manual entry with postal code), optional details and email, and explicit customer agreement. Do not pass any personal or payment information in URLs. Verify the displayed total and user authorization before opening the NICEPAY card/easy-pay window. Complete any payment authentication in NICEPAY; do not collect or send card credentials to the catalog. The public catalog is not a payment API or a registered ACP/UCP checkout. Do not retry uncertain charges; check the order status or customer support first.
+- [사용법 / usage guide](https://www.bittercare.com/usage-guide)
+- [FAQ](https://www.bittercare.com/faq)
+- Customer support: bittercare@naver.com, 070-8098-6839.
