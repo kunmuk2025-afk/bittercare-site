@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>비터케어 공식몰</title>
+    <link>https://bittercare.com/shop</link>
+    <description>비터케어 공식몰 상품 데이터</description>
+    <item>
+      <g:id>BC5M01</g:id>
+      <g:title>비터케어 강아지 물어뜯기 관리 쓴맛 스티커 5M (폭 25mm)</g:title>
+      <g:description>가구 모서리·문틀·테이블 다리 등 반복 접촉 부위에 필요한 길이만큼 잘라 붙이는 투명 쓴맛 행동 관리 보조 스티커. 직접 맛보이지 말고 보호자가 반응을 살피며 대체 씹기와 함께 사용하세요. 강아지마다 반응이 다릅니다.</g:description>
+      <g:link>https://bittercare.com/shop?size=5&amp;qty=1</g:link>
+      <g:image_link>https://bittercare.com/assets/img/product-photo-v20.webp</g:image_link>
+      <g:availability>in_stock</g:availability>
+      <g:price>21800 KRW</g:price>
+      <g:condition>new</g:condition>
+      <g:brand>BitterCare</g:brand>
+    </item>
+    <item>
+      <g:id>BC10M01</g:id>
+      <g:title>비터케어 강아지 물어뜯기 관리 쓴맛 스티커 10M (폭 25mm)</g:title>
+      <g:description>가구 모서리·문틀·테이블 다리 등 반복 접촉 부위에 필요한 길이만큼 잘라 붙이는 투명 쓴맛 행동 관리 보조 스티커. 직접 맛보이지 말고 보호자가 반응을 살피며 대체 씹기와 함께 사용하세요. 강아지마다 반응이 다릅니다.</g:description>
+      <g:link>https://bittercare.com/shop?size=10&amp;qty=1</g:link>
+      <g:image_link>https://bittercare.com/assets/img/product-photo-v20.webp</g:image_link>
+      <g:availability>in_stock</g:availability>
+      <g:price>29800 KRW</g:price>
+      <g:condition>new</g:condition>
+      <g:brand>BitterCare</g:brand>
+    </item>
+  </channel>
+</rss>
